@@ -1,7 +1,7 @@
 /* Fit: phase 1 (workout plan + log + weight). Local-first, no dependencies. */
 (function () {
   'use strict';
-  var L = window.FitLogic, P = window.FitPlan, ML = window.FitMealsLogic;
+  var L = window.FitLogic, P = window.FitPlan;
   var KEY = 'fit.v1';
   var app = document.getElementById('app');
   var view = 'today';
@@ -14,19 +14,27 @@
              sessions: [], weights: [], tomb: [], active: null,
              runs: [], runProg: { level: 1, last: null, at: 0 },
              runPrefs: { mode: 'outdoor', cue: 'beep' }, activeRun: null,
-             foods: ML ? JSON.parse(JSON.stringify(ML.SEED_FOODS)) : [],
-             recipes: ML ? JSON.parse(JSON.stringify(ML.SEED_RECIPES)) : [],
-             meals: [], waists: [],
-             target: { kcal: 2450, p: 150, c: 295, f: 75, at: 0 },
-             body: { rmr: '', bf: '', ffm: '', date: '', at: 0 },
-             prefs: { avoid: '', at: 0 } };
+             waists: [], body: { bf: '', ffm: '', date: '', at: 0 } };
+  }
+  // Drops data from the removed meal feature and anything that no longer fits the plan.
+  function clean(s) {
+    ['foods', 'recipes', 'meals', 'target', 'prefs'].forEach(function (k) { delete s[k]; });
+    if (s.body) delete s.body.rmr;
+    if (s.active) {
+      var sess = P.SESSIONS[s.active.typeIdx];
+      var ok = sess && s.active.exercises.every(function (r) {
+        return P.EX[r.exId] && sess.slots.some(function (sl) { return sl.key === r.slot; });
+      });
+      if (!ok) s.active = null;
+    }
+    return s;
   }
   function loadState() {
     try {
       var raw = localStorage.getItem(KEY);
       if (raw) {
         var s = JSON.parse(raw);
-        if (s && s.v === 1) return Object.assign(defaults(), s);
+        if (s && s.v === 1) return clean(Object.assign(defaults(), s));
       }
     } catch (e) { /* fall through */ }
     return defaults();
@@ -45,6 +53,10 @@
   function fmtLoad(ex, load) {
     if (ex.kind === 'bw') return load > 0 ? '+' + num(load) + ' lb' : 'bodyweight';
     return load == null ? 'choose a weight' : num(load) + ' ' + P.UNIT[ex.kind];
+  }
+  function repWord(ex) { return ex.unit === 'sec' ? 'sec' : 'reps'; }
+  function ytLink(ex) {
+    return '<a class="yt" href="' + esc(P.ytUrl(ex)) + '" target="_blank" rel="noopener" aria-label="Watch form video for ' + esc(ex.name) + '">▶ Form</a>';
   }
   function relDays(iso) {
     var d = L.daysBetween(iso, L.today());
@@ -95,7 +107,6 @@
     if (view === 'today') html = renderToday();
     else if (view === 'history') html = renderHistory();
     else if (view === 'run') html = window.FitRunUI ? FitRunUI.render() : '';
-    else if (view === 'meals') html = window.FitMealsUI ? FitMealsUI.render() : '';
     else if (view === 'progress') html = renderProgress();
     else html = renderSettings();
     app.innerHTML = html;
@@ -117,11 +128,14 @@
 
   function previewList(idx) {
     var sess = P.SESSIONS[idx];
+    var shownCore = false;
     return '<ul class="plist">' + sess.slots.map(function (sl) {
       var ex = P.EX[sl.opts[S.profile]];
       var sg = L.suggest(ex, S.prog[ex.id], L.today());
-      return '<li><span>' + esc(ex.name) + '</span><span class="meta">' + sg.sets + ' × ' + ex.lo + '–' + sg.top +
-             ' · ' + esc(fmtLoad(ex, sg.load)) + '</span></li>';
+      var head = '';
+      if (sl.block === 'core' && !shownCore) { shownCore = true; head = '<li class="subhead">Abs finisher · about 7 min</li>'; }
+      return head + '<li><span>' + esc(ex.name) + ' ' + ytLink(ex) + '</span><span class="meta">' + sg.sets + ' × ' + ex.lo + '–' + sg.top +
+             (ex.unit === 'sec' ? ' sec' : '') + (ex.kind === 'bw' ? '' : ' · ' + esc(fmtLoad(ex, sg.load))) + '</span></li>';
     }).join('') + '</ul>';
   }
 
@@ -158,7 +172,15 @@
     var a = S.active, sess = P.SESSIONS[a.typeIdx];
     var h = '<section class="card"><div class="eyebrow">' + esc(P.PROFILES[a.profile]) + '</div><h1>' + esc(sess.name) + '</h1>' +
             '<label class="check"><input type="checkbox" data-f="warm" ' + (a.warm ? 'checked' : '') + '> ' + esc(P.WARMUP) + '</label></section>';
-    a.exercises.forEach(function (rec, ei) { h += renderEx(a, rec, ei); });
+    var shownCore = false;
+    a.exercises.forEach(function (rec, ei) {
+      var sl = slotFor(a, rec);
+      if (sl && sl.block === 'core' && !shownCore) {
+        shownCore = true;
+        h += '<h2 class="abshead">Abs finisher <span class="muted small">about 7 minutes</span></h2>';
+      }
+      h += renderEx(a, rec, ei);
+    });
     h += '<div class="stack"><button class="btn primary block" data-act="finish">Finish workout</button>' +
          '<button class="btn ghost danger block" data-act="cancel">Cancel workout</button></div>';
     return h;
@@ -168,7 +190,7 @@
     var ex = P.EX[rec.exId];
     var alts = P.alternatives(slotFor(a, rec), a.profile);
     var h = '<section class="card' + (rec.skipped ? ' skipped' : '') + '"><div class="exhead"><div><h3>' + esc(ex.name) + '</h3>' +
-            '<div class="target">' + rec.plannedSets + ' × ' + ex.lo + '–' + rec.top + (ex.note ? ' · ' + esc(ex.note) : '') + '</div></div>' +
+            '<div class="target">' + rec.plannedSets + ' × ' + ex.lo + '–' + rec.top + (ex.unit === 'sec' ? ' sec' : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>' + ytLink(ex) + '</div>' +
             '<div class="row" style="margin:0">' +
             (alts.length > 1 ? '<button class="btn sm" data-act="swap" data-ei="' + ei + '">Swap</button>' : '') +
             '<button class="btn sm" data-act="skip" data-ei="' + ei + '">' + (rec.skipped ? 'Undo' : 'Skip') + '</button></div></div>';
@@ -177,7 +199,7 @@
     if (rec.atMax) h += '<span class="badge good">Top dumbbell weight: add reps instead</span>';
     if (rec.tempo) h += '<span class="badge good">Slow 3-second lowering</span>';
     if (rec.skipped) return h + '</section>';
-    h += '<div class="setlabels"><span></span><span>' + esc(P.UNIT[ex.kind]) + '</span><span>reps</span><span></span></div>';
+    h += '<div class="setlabels"><span></span><span>' + esc(P.UNIT[ex.kind]) + '</span><span>' + repWord(ex) + '</span><span></span></div>';
     rec.sets.forEach(function (s, si) {
       h += '<div class="set' + (s.done ? ' done' : '') + '"><span class="n">' + (si + 1) + '</span>' +
            '<input type="number" inputmode="decimal" step="any" value="' + (s.w == null ? '' : s.w) + '" data-f="w" data-ei="' + ei + '" data-si="' + si + '" aria-label="Weight, set ' + (si + 1) + '">' +
@@ -199,7 +221,7 @@
       s.exercises.forEach(function (r) {
         var ex = P.EX[r.exId];
         var sets = r.sets.filter(function (x) { return x.done; }).map(function (x) {
-          return (ex.kind === 'bw' && !(x.w > 0) ? '' : num(Number(x.w)) + '×') + x.r;
+          return (ex.kind === 'bw' && !(x.w > 0) ? '' : num(Number(x.w)) + '×') + x.r + (ex.unit === 'sec' ? 's' : '');
         });
         h += '<p class="hex"><b>' + esc(ex.name) + '</b>: ' + (r.skipped || !sets.length ? 'skipped' : sets.join(', ')) +
              (r.note ? '<br>' + esc(r.note) : '') + '</p>';
@@ -257,7 +279,7 @@
     if (!ids.length) return '<p class="muted">Lift trends appear after your first logged workout.</p>';
     return ids.map(function (id) {
       var ex = P.EX[id], v = map[id];
-      var unit = ex.kind === 'bw' ? 'best reps' : P.UNIT[ex.kind];
+      var unit = ex.kind === 'bw' ? 'best ' + repWord(ex) : P.UNIT[ex.kind];
       return '<div class="wrow"><div><b>' + esc(ex.name) + '</b><br><span class="muted small">' + num(v[0]) + ' → ' +
              num(v[v.length - 1]) + ' ' + esc(unit) + ' · ' + v.length + ' session' + (v.length > 1 ? 's' : '') +
              '</span></div>' + spark(v.slice(-12)) + '</div>';
@@ -291,35 +313,18 @@
         return '<div class="wrow"><span>' + shortDate(e.date) + ' · ' + num(e.lb) + ' lb</span><button class="btn sm ghost danger" data-act="delweight" data-id="' + esc(e.id) + '">Remove</button></div>';
       }).join('');
     }
-    h += '</section>' + summaryCard(weeks) + waistCard() + '<section class="card"><h2>Lifts</h2>' + strengthTrends() + '</section>';
+    h += '</section>' + bodyFatCard(weeks) + waistCard() + '<section class="card"><h2>Lifts</h2>' + strengthTrends() + '</section>';
     return h;
   }
 
-  function summaryCard(weeks) {
-    if (!ML) return '';
-    var map = {};
-    weeks.forEach(function (w) { map[w.week] = { week: w.week, w: w.avg }; });
-    ML.weeklyIntake(S.meals).forEach(function (i) {
-      var r = map[i.week] = map[i.week] || { week: i.week };
-      r.kcal = i.avg; r.days = i.days;
-    });
-    var keys = Object.keys(map).sort().reverse().slice(0, 8);
-    var h = '<section class="card"><h2>Weekly summary</h2>';
-    if (!keys.length) return h + '<p class="muted">Weigh-ins and logged meals show up here side by side.</p></section>';
-    h += '<table><tr><th>Week of</th><th class="r">Avg weight</th><th class="r">Avg kcal</th></tr>' + keys.map(function (k) {
-      var r = map[k];
-      return '<tr><td>' + shortDate(r.week) + '</td><td class="r">' + (r.w != null ? r.w.toFixed(1) : '–') + '</td><td class="r">' +
-             (r.kcal != null ? r.kcal + ' <span class="muted small">(' + r.days + 'd)</span>' : '–') + '</td></tr>';
-    }).join('') + '</table><p class="muted small">Average calories count only days you logged, with the number of days in brackets.</p>';
+  function bodyFatCard(weeks) {
     var ffm = parseFloat((S.body || {}).ffm);
-    if (ffm > 0 && weeks.length) {
-      var est = ML.estBodyFat(ffm, weeks[weeks.length - 1].avg);
-      if (est != null) {
-        h += '<p><b>Estimated body fat: about ' + est.toFixed(1) + '%</b> <span class="muted small">if you have kept all your muscle. The real figure is usually a little higher. ' +
-             'Abs tend to show somewhere in the low-to-mid teens or below, and it varies a lot from person to person.</span></p>';
-      }
-    }
-    return h + '</section>';
+    if (!(ffm > 0) || !weeks.length) return '';
+    var est = L.estBodyFat(ffm, weeks[weeks.length - 1].avg);
+    if (est == null) return '';
+    return '<section class="card"><h2>Body fat estimate</h2><p><b>About ' + est.toFixed(1) + '%</b> <span class="muted small">at ' +
+           weeks[weeks.length - 1].avg.toFixed(1) + ' lb, if you have kept all your muscle. The real figure is usually a little higher. ' +
+           'Abs tend to show somewhere in the low-to-mid teens or below, and it varies a lot from person to person.</span></p></section>';
   }
 
   function waistCard() {
@@ -345,8 +350,7 @@
       return '<div class="wrow"><span>' + label + '</span><input type="' + type + '" ' + (extra || '') + ' inputmode="decimal" value="' + esc(val == null ? '' : val) +
              '" data-f="body" data-k="' + k + '" aria-label="' + esc(label) + '"></div>';
     }
-    return '<section class="card"><h2>Starting point</h2><p class="muted small">From a body scan and metabolism test, if you have them. Used for the body-fat estimate and a warning if your calorie target drops below your measured resting burn. Saved to your account only.</p>' +
-      fld('Resting burn (kcal/day)', 'rmr', 'number', b.rmr, 'step="1"') +
+    return '<section class="card"><h2>Starting point</h2><p class="muted small">From a body scan, if you have one. Used for the body-fat estimate on the Progress tab. Saved to your account only.</p>' +
       fld('Body fat at scan (%)', 'bf', 'number', b.bf, 'step="0.1"') +
       fld('Fat-free mass (lb)', 'ffm', 'number', b.ffm, 'step="0.1"') +
       fld('Scan date', 'date', 'date', b.date) + '</section>';
@@ -470,7 +474,7 @@
           var parsed = JSON.parse(box.value);
           if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.sessions) || !Array.isArray(parsed.weights)) throw new Error('bad');
           if (!confirm('Replace everything on this device with this backup?')) return;
-          S = Object.assign(defaults(), parsed); save(); view = 'today'; render(); toast('Restored');
+          S = clean(Object.assign(defaults(), parsed)); save(); view = 'today'; render(); toast('Restored');
         } catch (e) { toast('That does not look like a backup'); }
         return;
       }
@@ -493,7 +497,6 @@
         save(); render(true); scheduleSync(300); return;
       default:
         if (name.indexOf('run') === 0 && window.FitRunUI) FitRunUI.act(name, d);
-        else if (/^(meal|food|rec|tg)/.test(name) && window.FitMealsUI) FitMealsUI.act(name, d);
     }
   }
 
@@ -528,8 +531,7 @@
   function payload() {
     return { v: 1, sessions: S.sessions, weights: S.weights, tomb: S.tomb || [], prog: S.prog,
              runs: S.runs || [], runProg: S.runProg,
-             foods: S.foods || [], recipes: S.recipes || [], meals: S.meals || [], waists: S.waists || [],
-             target: S.target, body: S.body, prefs: S.prefs };
+             waists: S.waists || [], body: S.body };
   }
   function setSyncStatus(msg) {
     sync.msg = msg;
@@ -556,8 +558,7 @@
       var merged = FitSync.mergeStates(payload(), res.merged);
       S.sessions = merged.sessions; S.weights = merged.weights; S.tomb = merged.tomb;
       S.prog = merged.prog; S.cycle = merged.cycle; S.runs = merged.runs; S.runProg = merged.runProg;
-      S.foods = merged.foods; S.recipes = merged.recipes; S.meals = merged.meals; S.waists = merged.waists;
-      S.target = merged.target; S.body = merged.body; S.prefs = merged.prefs;
+      S.waists = merged.waists; S.body = merged.body;
       save();
       sync.last = Date.now();
       setSyncStatus('Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
@@ -631,7 +632,6 @@
   window.FitApp = { state: function () { return S; }, save: save, toast: toast, esc: esc, uid: uid, shortDate: shortDate,
                     rerender: function (keep) { render(keep); }, sync: scheduleSync };
   if (window.FitRunUI) FitRunUI.init(window.FitApp);
-  if (window.FitMealsUI) FitMealsUI.init(window.FitApp);
 
   window.__fit = { act: act, onInput: onInput, render: render, state: function () { return S; },
                    setView: function (v) { view = v; }, syncNow: syncNow };

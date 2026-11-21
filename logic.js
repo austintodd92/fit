@@ -49,9 +49,9 @@
     }
     out.load = load;
     out.extra = extra;
-    out.top = ex.hi + extra;
+    out.top = ex.hi + extra * (ex.rstep || 1);
     out.atMax = ex.kind !== 'bw' && ex.max != null && load != null && load >= ex.max;
-    out.tempo = extra >= CAP && (out.atMax || ex.kind === 'bw');
+    out.tempo = !ex.hold && extra >= CAP && (out.atMax || ex.kind === 'bw');
     return out;
   }
 
@@ -85,9 +85,10 @@
       if (atCeiling) {
         next.extra = Math.min(rec.extra + 1, CAP);
         result = 'reps';
+        var unit = ex.unit === 'sec' ? ' sec' : ' reps';
         note = rec.extra + 1 > CAP
-          ? 'Add a slow 3-second lowering next time'
-          : 'Aim for ' + (ex.hi + next.extra) + ' reps next time';
+          ? (ex.hold ? 'At your longest target, keep the form perfect' : 'Add a slow 3-second lowering next time')
+          : 'Aim for ' + (ex.hi + next.extra * (ex.rstep || 1)) + unit + ' next time';
       } else {
         next.load = used + ex.step;
         next.extra = 0;
@@ -117,6 +118,12 @@
     return { prog: next, result: result, note: note, used: used };
   }
 
+  // Rough body fat from fat-free mass and current weight (assumes no muscle was lost).
+  function estBodyFat(ffm, weight) {
+    ffm = Number(ffm); weight = Number(weight);
+    return weight > ffm && ffm > 0 ? Math.round((1 - ffm / weight) * 1000) / 10 : null;
+  }
+
   function weekStart(dateISO) {
     var d = parseDate(dateISO);
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // Monday
@@ -138,7 +145,7 @@
   var api = { CAP: CAP, parseDate: parseDate, fmtDate: fmtDate, today: today,
               daysBetween: daysBetween, roundTo: roundTo, stepBackPct: stepBackPct,
               suggest: suggest, evaluate: evaluate, weekStart: weekStart,
-              weeklyAverages: weeklyAverages };
+              weeklyAverages: weeklyAverages, estBodyFat: estBodyFat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FitLogic = api;
 })(typeof window !== 'undefined' ? window : this);

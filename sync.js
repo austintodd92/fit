@@ -80,22 +80,14 @@
     if (!runProg) runProg = { level: 1, last: null, at: 0 };
 
     var idCmp = function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; };
-    var foods = mergeAt(local.foods, remote.foods, dead, idCmp);
-    var recipes = mergeAt(local.recipes, remote.recipes, dead, idCmp);
-    var meals = mergeAt(local.meals, remote.meals, dead, function (a, b) {
-      return a.date < b.date ? 1 : a.date > b.date ? -1 : ((b.at || 0) - (a.at || 0)) || idCmp(a, b);
-    });
     var waists = mergeAt(local.waists, remote.waists, dead, function (a, b) {
       return a.date < b.date ? -1 : a.date > b.date ? 1 : idCmp(a, b);
     });
-    var target = newer(local.target, remote.target) || { kcal: 2450, p: 150, c: 295, f: 75, at: 0 };
-    var body = newer(local.body, remote.body) || { rmr: '', bf: '', ffm: '', date: '', at: 0 };
-    var prefs = newer(local.prefs, remote.prefs) || { avoid: '', at: 0 };
+    var body = newer(local.body, remote.body) || { bf: '', ffm: '', date: '', at: 0 };
 
     var cycle = sessions.length ? (sessions[0].typeIdx + 1) % N_TYPES : (local.cycle || 0);
     return { v: 1, sessions: sessions, weights: weights, tomb: tomb, prog: prog, cycle: cycle,
-             runs: runs, runProg: runProg, foods: foods, recipes: recipes, meals: meals, waists: waists,
-             target: target, body: body, prefs: prefs };
+             runs: runs, runProg: runProg, waists: waists, body: body };
   }
   function normalize(p) { return mergeStates(p, null); }
 

@@ -7,10 +7,13 @@
   var WARMUP = 'Did my active shoulder warm-up';
 
   var EX = {};
-  function def(id, name, kind, sets, lo, hi, step, max, note) {
+  function def(id, name, kind, sets, lo, hi, step, max, note, more) {
     EX[id] = { id: id, name: name, kind: kind, sets: sets, lo: lo, hi: hi,
                step: step, max: max || null, note: note || '' };
+    if (more) Object.keys(more).forEach(function (k) { EX[id][k] = more[k]; });
   }
+  // Timed holds count seconds in the reps box and grow 5 seconds at a time.
+  var HOLD = { unit: 'sec', hold: true, rstep: 5 };
 
   // Push
   def('db_bench', 'Dumbbell bench press', 'db', 4, 8, 12, 5, 50);
@@ -55,7 +58,20 @@
   // Full body
   def('db_split_squat', 'Dumbbell split squat', 'db', 3, 8, 12, 5, 50, 'Per leg, weight in each hand');
   def('bw_split_squat', 'Bodyweight split squat', 'bw', 3, 8, 15, 0, null, 'Per leg');
-  def('reverse_crunch', 'Reverse crunch', 'bw', 3, 10, 20, 0);
+
+  // Abs finisher (2 sets each, about 6-8 minutes for three moves)
+  def('plank', 'Plank', 'bw', 2, 30, 60, 0, null, 'Hold, ribs down, squeeze glutes', HOLD);
+  def('side_plank', 'Side plank', 'bw', 2, 20, 45, 0, null, 'Seconds per side', HOLD);
+  def('hollow_hold', 'Hollow body hold', 'bw', 2, 15, 40, 0, null, 'Lower back stays on the floor', HOLD);
+  def('dead_bug', 'Dead bug', 'bw', 2, 8, 14, 0, null, 'Reps per side, slow');
+  def('leg_raise', 'Lying leg raise', 'bw', 2, 10, 18, 0, null, 'Lower back stays flat');
+  def('reverse_crunch', 'Reverse crunch', 'bw', 2, 10, 20, 0);
+  def('bicycle_crunch', 'Bicycle crunch', 'bw', 2, 20, 40, 0, null, 'Count both sides');
+  def('flutter_kicks', 'Flutter kicks', 'bw', 2, 20, 40, 0, null, 'Count every kick');
+  def('mountain_climber', 'Mountain climbers', 'bw', 2, 30, 60, 0, null, 'Count every knee');
+  def('russian_twist', 'Russian twist', 'bw', 2, 20, 40, 0, null, 'Count both sides; add a dumbbell in + lb');
+  def('cable_crunch', 'Cable crunch', 'cable', 2, 12, 20, 5);
+  def('pallof_press', 'Cable Pallof press', 'cable', 2, 10, 12, 5, null, 'Per side, resist the twist');
 
   var SESSIONS = [
     { id: 'push', name: 'Upper push', blurb: 'Chest, shoulders, triceps.', slots: [
@@ -63,25 +79,36 @@
       { key: 'shoulder', opts: { home: 'db_shoulder_press', hotel: 'db_shoulder_press', bw: 'pike_pushup' } },
       { key: 'fly', opts: { home: 'cable_fly', hotel: 'db_fly', bw: 'wide_pushup' } },
       { key: 'triceps', opts: { home: 'cable_pushdown', hotel: 'db_oh_tri', bw: 'bench_dip' } },
-      { key: 'lateral', opts: { home: 'lat_raise', hotel: 'lat_raise', bw: 'plank_taps' } }
+      { key: 'lateral', opts: { home: 'lat_raise', hotel: 'lat_raise', bw: 'plank_taps' } },
+      { key: 'core1', block: 'core', opts: { home: 'plank', hotel: 'plank', bw: 'plank' }, extra: ['hollow_hold'] },
+      { key: 'core2', block: 'core', opts: { home: 'bicycle_crunch', hotel: 'bicycle_crunch', bw: 'bicycle_crunch' }, extra: ['flutter_kicks'] },
+      { key: 'core3', block: 'core', opts: { home: 'cable_crunch', hotel: 'russian_twist', bw: 'mountain_climber' } }
     ] },
     { id: 'lower', name: 'Lower (short and easy)', blurb: 'Four low-fatigue leg and glute moves.', slots: [
       { key: 'squat', opts: { home: 'smith_squat', hotel: 'goblet_squat', bw: 'bw_squat' }, extra: ['goblet_squat'] },
       { key: 'hinge', opts: { home: 'db_rdl', hotel: 'db_rdl', bw: 'bw_hinge' } },
       { key: 'glute', opts: { home: 'smith_hip_thrust', hotel: 'db_hip_thrust', bw: 'glute_bridge' } },
-      { key: 'calves', opts: { home: 'calf_raise', hotel: 'calf_raise', bw: 'calf_raise_bw' } }
+      { key: 'calves', opts: { home: 'calf_raise', hotel: 'calf_raise', bw: 'calf_raise_bw' } },
+      { key: 'core1', block: 'core', opts: { home: 'side_plank', hotel: 'side_plank', bw: 'side_plank' }, extra: ['plank'] },
+      { key: 'core2', block: 'core', opts: { home: 'leg_raise', hotel: 'leg_raise', bw: 'leg_raise' }, extra: ['reverse_crunch'] },
+      { key: 'core3', block: 'core', opts: { home: 'pallof_press', hotel: 'dead_bug', bw: 'dead_bug' } }
     ] },
     { id: 'pull', name: 'Upper pull', blurb: 'Back, rear delts, biceps.', slots: [
       { key: 'row', opts: { home: 'cable_row', hotel: 'db_row', bw: 'bw_prone_y' }, extra: ['db_row'] },
       { key: 'vertical', opts: { home: 'lat_pulldown', hotel: 'db_pullover', bw: 'bw_superman' } },
       { key: 'rear', opts: { home: 'face_pull', hotel: 'db_rear_fly', bw: 'bw_prone_t' } },
-      { key: 'biceps', opts: { home: 'db_curl', hotel: 'db_curl', bw: 'bw_backpack_curl' } }
+      { key: 'biceps', opts: { home: 'db_curl', hotel: 'db_curl', bw: 'bw_backpack_curl' } },
+      { key: 'core1', block: 'core', opts: { home: 'dead_bug', hotel: 'dead_bug', bw: 'dead_bug' } },
+      { key: 'core2', block: 'core', opts: { home: 'hollow_hold', hotel: 'hollow_hold', bw: 'hollow_hold' }, extra: ['plank'] },
+      { key: 'core3', block: 'core', opts: { home: 'cable_crunch', hotel: 'reverse_crunch', bw: 'reverse_crunch' } }
     ] },
     { id: 'full', name: 'Full body', blurb: 'A bit of everything, light on the legs.', slots: [
       { key: 'split', opts: { home: 'db_split_squat', hotel: 'db_split_squat', bw: 'bw_split_squat' } },
       { key: 'press2', opts: { home: 'db_shoulder_press', hotel: 'db_shoulder_press', bw: 'pike_pushup' } },
       { key: 'row2', opts: { home: 'db_row', hotel: 'db_row', bw: 'bw_prone_t' } },
-      { key: 'core', opts: { home: 'reverse_crunch', hotel: 'reverse_crunch', bw: 'reverse_crunch' } }
+      { key: 'core1', block: 'core', opts: { home: 'plank', hotel: 'plank', bw: 'plank' }, extra: ['side_plank'] },
+      { key: 'core2', block: 'core', opts: { home: 'reverse_crunch', hotel: 'reverse_crunch', bw: 'reverse_crunch' }, extra: ['leg_raise'] },
+      { key: 'core3', block: 'core', opts: { home: 'pallof_press', hotel: 'russian_twist', bw: 'mountain_climber' } }
     ] }
   ];
 
@@ -102,7 +129,13 @@
     return out;
   }
 
-  var api = { UNIT: UNIT, PROFILES: PROFILES, WARMUP: WARMUP, EX: EX, SESSIONS: SESSIONS,
+  // Opens a YouTube search for the exercise, so the link can never point at a removed video.
+  function ytUrl(ex) {
+    var q = ex.yt || ('Tyler Path ' + ex.name.replace(/\s*\(.*?\)/g, '') + ' form');
+    return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+  }
+
+  var api = { ytUrl: ytUrl, UNIT: UNIT, PROFILES: PROFILES, WARMUP: WARMUP, EX: EX, SESSIONS: SESSIONS,
               SEED: SEED, alternatives: alternatives };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FitPlan = api;

@@ -9,6 +9,8 @@
   var run = null;        // the live run, or null
   var fin = null;        // the end-of-run form, or null
   var pick = null;       // level chosen by hand
+  var dropOpen = false;  // is the in-run progress panel expanded
+  var dropHtmlLast = '';
   var lastSaved = null;  // summary shown after saving
   var timer = null, ac = null, wake = null;
   var gps = { id: null, status: 'off', acc: null };
@@ -127,7 +129,8 @@
     var p = prefs();
     run = { startedAt: clock(), pausedTotal: 0, pausedAt: null, mode: p.mode,
             level: opts.level || null, custom: opts.custom || null,
-            plan: planFor(opts.level, opts.custom), track: RL.newTrack(), last: null, ck: 0 };
+            plan: planFor(opts.level, opts.custom), track: RL.newTrack(), last: null, ck: 0,
+            segDist: [], skipped: {}, lastDist: 0 };
     sessionType(); audio(); lockScreen();
     if (run.mode === 'outdoor') startGPS(); else gps.status = 'off';
     begin();
@@ -138,9 +141,20 @@
     A.rerender();
   }
 
+  // Credit distance walked since the last tick to the interval we are in.
+  function trackSeg(st) {
+    var d = run.track.dist - (run.lastDist || 0);
+    run.lastDist = run.track.dist;
+    if (d > 0) {
+      var i = st.done ? run.plan.segs.length - 1 : st.i;
+      run.segDist[i] = (run.segDist[i] || 0) + d;
+    }
+  }
+
   function tick() {
     if (!run) return;
     var st = RL.stateAt(run.plan.segs, elapsed());
+    trackSeg(st);
     if (!run.pausedAt) {
       RL.cues(run.last, st).forEach(playCue);
       run.last = st;
@@ -160,7 +174,7 @@
     run.ck = n;
     A.state().activeRun = { startedAt: run.startedAt, pausedTotal: run.pausedTotal, pausedAt: run.pausedAt,
                             mode: run.mode, level: run.level, custom: run.custom, dist: run.track.dist,
-                            savedAt: n, elapsedAtSave: elapsed() };
+                            savedAt: n, elapsedAtSave: elapsed(), segDist: run.segDist, skipped: run.skipped };
     A.save();
   }
 
@@ -196,6 +210,7 @@
     if (!run || run.pausedAt) return;
     var st = RL.stateAt(run.plan.segs, elapsed());
     if (st.done) return;
+    run.skipped[st.i] = true;
     run.startedAt -= st.remaining * 1000;
     tick();
   }
@@ -205,7 +220,8 @@
     if (!cp || run) return;
     run = { startedAt: cp.startedAt, pausedTotal: cp.pausedTotal || 0, pausedAt: cp.pausedAt || null,
             mode: cp.mode, level: cp.level, custom: cp.custom, plan: planFor(cp.level, cp.custom),
-            track: { dist: cp.dist || 0, last: null }, last: null, ck: 0 };
+            track: { dist: cp.dist || 0, last: null }, last: null, ck: 0,
+            segDist: cp.segDist || [], skipped: cp.skipped || {}, lastDist: cp.dist || 0 };
     run.last = RL.stateAt(run.plan.segs, elapsed());   // no cue for a moment already in progress
     sessionType(); audio(); lockScreen();
     if (run.mode === 'outdoor') startGPS(); else gps.status = 'off';
@@ -332,6 +348,8 @@
       '<div><span id="runDist">–</span><small>miles</small></div>' +
       '<div><span id="runPace">–</span><small>avg pace /mi</small></div></div>' +
       '<p class="small muted" id="runStatus"></p>' +
+      '<details class="rundrop" id="runDrop"' + (dropOpen ? ' open' : '') + '><summary><b>Run progress</b> <span class="muted small" id="runDropSum"></span></summary>' +
+      '<div id="runDropBody"></div></details>' +
       '<div class="grid2"><button class="btn" id="runPause" data-act="runpause">Pause</button>' +
       '<button class="btn" data-act="runskip">Skip ahead</button></div>' +
       '<button class="btn ghost danger block" style="margin-top:10px" data-act="runend">End run</button></section>';
@@ -381,8 +399,48 @@
     bits.push(wake ? 'Screen stays on' : 'Keep screen on');
     return bits.filter(Boolean).join(' · ');
   }
+  function miles2(m) { return RL.milesOf(m).toFixed(2); }
+  // The per-interval list inside the dropdown. Only rewritten when its text changes.
+  function renderDrop(st) {
+    var segs = run.plan.segs, outdoor = run.mode === 'outdoor';
+    var cur = st.done ? segs.length : st.i, rows = '', runDist = 0, runSec = 0, runsDone = 0, runsAll = 0;
+    segs.forEach(function (sg, i) {
+      var state = i < cur ? (run.skipped[i] ? 'skip' : 'done') : i === cur ? 'now' : 'next';
+      var dist = run.segDist[i] || 0, secs = state === 'now' ? st.into : sg.sec;
+      if (sg.type === 'run') {
+        runsAll++;
+        if (state === 'done') runsDone++;
+        if (state === 'done' || state === 'now') { runDist += dist; runSec += secs; }
+      }
+      var ico = { done: '✓', skip: '↷', now: '▶', next: '○' }[state], val;
+      if (state === 'next') val = RL.fmtMin(sg.sec);
+      else if (state === 'skip') val = 'skipped' + (outdoor && dist > 5 ? ' · ' + miles2(dist) + ' mi' : '');
+      else {
+        var bits = [state === 'now' ? RL.fmtTime(Math.ceil(st.remaining)) + ' left' : RL.fmtMin(sg.sec)];
+        if (outdoor && dist > 5) {
+          bits.push(miles2(dist) + ' mi');
+          if (RL.milesOf(dist) > 0.02 && secs > 5) bits.push(RL.fmtPace(secs / RL.milesOf(dist)) + ' /mi');
+        }
+        val = bits.join(' · ');
+      }
+      rows += '<div class="drow ' + state + '"><span class="dic">' + ico + '</span><span class="dlab">' + esc(sg.label) +
+              '</span><span class="dval">' + esc(val) + '</span></div>';
+    });
+    var head = '';
+    if (runsAll > 1 || outdoor) {
+      head = '<p class="small muted dhead">Runs finished: ' + runsDone + ' of ' + runsAll +
+        (outdoor && RL.milesOf(runDist) > 0.02 && runSec > 5
+          ? ' · running pace ' + RL.fmtPace(runSec / RL.milesOf(runDist)) + ' /mi over ' + miles2(runDist) + ' mi' : '') + '</p>';
+    }
+    var sum = st.done ? 'Done' : 'Interval ' + (cur + 1) + ' of ' + segs.length;
+    set('runDropSum', sum);
+    var html = head + rows, body = document.getElementById('runDropBody');
+    if (body && html !== dropHtmlLast) { body.innerHTML = html; dropHtmlLast = html; }
+  }
+
   function updateLive(st) {
     if (!run) return;
+    renderDrop(st);
     var s = st.seg || run.plan.segs[run.plan.segs.length - 1];
     var ph = document.getElementById('runPhase');
     if (ph) {
@@ -454,11 +512,17 @@
     }
   });
 
+  // Remember whether the panel is open, so it stays that way for the whole run.
+  document.addEventListener('toggle', function (e) {
+    if (e.target && e.target.id === 'runDrop') dropOpen = e.target.open;
+  }, true);
+
   window.FitRunUI = {
     init: function (bridge) { A = bridge; },
     render: render,
     act: act,
     afterRender: function () {
+      dropHtmlLast = '';
       if (run) { if (!timer) timer = setInterval(tick, 250); updateLive(RL.stateAt(run.plan.segs, elapsed())); }
     },
     // test hooks
