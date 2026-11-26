@@ -24,29 +24,57 @@
   function suggestion() { return RL.suggestLevel(A.state().runProg, L.today()); }
 
   // ---------- sound ----------
+  // 'mix' lets music keep playing but follows the iPhone silent switch; 'loud' plays even on silent.
   function sessionType() {
-    try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { /* not supported */ }
+    try { if (navigator.audioSession) navigator.audioSession.type = prefs().sound === 'loud' ? 'playback' : 'ambient'; } catch (e) { /* not supported */ }
   }
   function audio() {
     var C = window.AudioContext || window.webkitAudioContext;
     if (!C) return null;
     if (!ac) ac = new C();
-    if (ac.state === 'suspended' && ac.resume) ac.resume();
+    // iOS can leave the context "suspended" or "interrupted" (after speech, a call, a lock), not only "suspended"
+    if (ac.state !== 'running' && ac.resume) { try { var p = ac.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } }
     return ac;
   }
-  function beep(freq, len, delay, vol) {
+  // Run fn once the audio context is really running, so a beep is never scheduled into silence.
+  function whenReady(fn) {
     var a = audio();
     if (!a) return;
-    var t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
-    o.type = 'sine';
-    o.frequency.value = freq;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol || 0.6, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    o.connect(g);
-    g.connect(a.destination);
-    o.start(t);
-    o.stop(t + len + 0.03);
+    if (a.state === 'running') { fn(a); return; }
+    var done = false, go = function () { if (!done) { done = true; fn(a); } };
+    try { var p = a.resume(); if (p && p.then) p.then(go, go); else go(); } catch (e) { go(); }
+    setTimeout(go, 400);
+  }
+  function beep(freq, len, delay, vol) {
+    whenReady(function (a) {
+      var t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol || 0.6, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g);
+      g.connect(a.destination);
+      o.start(t);
+      o.stop(t + len + 0.03);
+    });
+  }
+  // A near-silent hum keeps the phone's audio running between cues, so the next beep is not lost.
+  var keep = null;
+  function keepAlive() {
+    if (keep) return;
+    var a = audio();
+    if (!a) return;
+    try {
+      var o = a.createOscillator(), g = a.createGain();
+      o.frequency.value = 40; g.gain.value = 0.0002;
+      o.connect(g); g.connect(a.destination); o.start();
+      keep = { o: o, g: g };
+    } catch (e) { keep = null; }
+  }
+  function stopKeep() {
+    try { if (keep) { keep.o.stop(); keep.g.disconnect(); } } catch (e) { /* ignore */ }
+    keep = null;
   }
   function say(text) {
     try {
@@ -58,7 +86,12 @@
     } catch (e) { /* voice not available */ }
   }
   var SAY = { warm: 'Warm up', run: 'Run', walk: 'Walk', cool: 'Cool down' };
-  function playCue(c) {
+  function tmSay(i) {
+    if (!run || run.mode !== 'treadmill' || !run.tm || !run.plan.segs[i]) return '';
+    var x = RL.tmForSeg(run.plan.segs[i], run.tm);
+    return ', ' + x.mph.toFixed(1) + ' miles per hour' + (x.inc > 0 ? ', incline ' + x.inc : ', flat');
+  }
+  function playCue(c, st) {
     var mode = prefs().cue;
     if (mode === 'off') return;
     if (c.name === 'tick') {
@@ -66,10 +99,10 @@
     } else if (c.name === 'go') {
       if (c.type === 'run') { beep(1000, 0.14, 0); beep(1000, 0.14, 0.2); beep(1500, 0.3, 0.4); }
       else { beep(1300, 0.14, 0); beep(900, 0.14, 0.2); beep(600, 0.3, 0.4); }
-      if (mode === 'both') say(SAY[c.phase]);
+      if (mode === 'both') setTimeout(function () { say(SAY[c.phase] + (st ? tmSay(st.i) : '')); }, 800);   // after the beeps, so speech cannot cut them off
     } else if (c.name === 'finish') {
       beep(900, 0.15, 0); beep(1200, 0.15, 0.2); beep(1600, 0.4, 0.4);
-      if (mode === 'both') say('Done. Great work.');
+      if (mode === 'both') setTimeout(function () { say('Done. Great work.'); }, 800);
     }
   }
   function testSound() {
@@ -131,7 +164,8 @@
             level: opts.level || null, custom: opts.custom || null,
             plan: planFor(opts.level, opts.custom), track: RL.newTrack(), last: null, ck: 0,
             segDist: [], skipped: {}, lastDist: 0 };
-    sessionType(); audio(); lockScreen();
+    run.tm = RL.tmTargets(run.level || 4, p.tread);
+    sessionType(); audio(); keepAlive(); lockScreen();
     if (run.mode === 'outdoor') startGPS(); else gps.status = 'off';
     begin();
   }
@@ -156,7 +190,7 @@
     var st = RL.stateAt(run.plan.segs, elapsed());
     trackSeg(st);
     if (!run.pausedAt) {
-      RL.cues(run.last, st).forEach(playCue);
+      RL.cues(run.last, st).forEach(function (c) { playCue(c, st); });
       run.last = st;
       if (st.done) { finishRun(true); return; }
     } else if (!run.last) {
@@ -174,20 +208,22 @@
     run.ck = n;
     A.state().activeRun = { startedAt: run.startedAt, pausedTotal: run.pausedTotal, pausedAt: run.pausedAt,
                             mode: run.mode, level: run.level, custom: run.custom, dist: run.track.dist,
-                            savedAt: n, elapsedAtSave: elapsed(), segDist: run.segDist, skipped: run.skipped };
+                            savedAt: n, elapsedAtSave: elapsed(), segDist: run.segDist, skipped: run.skipped, tm: run.tm };
     A.save();
   }
 
   function haltRun() {
     if (timer) { clearInterval(timer); timer = null; }
     stopGPS();
+    stopKeep();
     unlockScreen();
     run = null;
   }
   function finishRun(completed) {
     var el = Math.min(elapsed(), run.plan.totalSec);
     fin = { run: { mode: run.mode, level: run.level, custom: run.custom, plan: run.plan },
-            completed: completed, elapsed: el, meters: run.track.dist, reason: null, rpe: null, tm: '' };
+            completed: completed, elapsed: el, meters: run.track.dist, reason: null, rpe: null, tm: '',
+            tmT: run.tm, tmEst: run.mode === 'treadmill' ? RL.estMiles(run.plan.segs, el, run.tm) : null };
     haltRun();
     A.rerender();
   }
@@ -221,9 +257,10 @@
     run = { startedAt: cp.startedAt, pausedTotal: cp.pausedTotal || 0, pausedAt: cp.pausedAt || null,
             mode: cp.mode, level: cp.level, custom: cp.custom, plan: planFor(cp.level, cp.custom),
             track: { dist: cp.dist || 0, last: null }, last: null, ck: 0,
-            segDist: cp.segDist || [], skipped: cp.skipped || {}, lastDist: cp.dist || 0 };
+            segDist: cp.segDist || [], skipped: cp.skipped || {}, lastDist: cp.dist || 0,
+            tm: cp.tm || RL.tmTargets(cp.level || 4, prefs().tread) };
     run.last = RL.stateAt(run.plan.segs, elapsed());   // no cue for a moment already in progress
-    sessionType(); audio(); lockScreen();
+    sessionType(); audio(); keepAlive(); lockScreen();
     if (run.mode === 'outdoor') startGPS(); else gps.status = 'off';
     begin();
   }
@@ -232,13 +269,14 @@
     if (!cp) return;
     var plan = planFor(cp.level, cp.custom), el = Math.min(cp.elapsedAtSave || 0, plan.totalSec);
     fin = { run: { mode: cp.mode, level: cp.level, custom: cp.custom, plan: plan },
-            completed: el >= plan.totalSec - 5, elapsed: el, meters: cp.dist || 0, reason: null, rpe: null, tm: '' };
+            completed: el >= plan.totalSec - 5, elapsed: el, meters: cp.dist || 0, reason: null, rpe: null, tm: '',
+            tmT: cp.tm || null, tmEst: cp.mode === 'treadmill' && cp.tm ? RL.estMiles(plan.segs, el, cp.tm) : null };
     A.rerender();
   }
 
   function stashTm() {
     var e = document.getElementById('runTmMi');
-    if (e && fin) fin.tm = e.value;
+    if (e && fin) { if (e.value !== fin.tm) fin.tmTouched = true; fin.tm = e.value; }
   }
   function saveFinish() {
     var S = A.state(), f = fin, today = L.today();
@@ -261,6 +299,9 @@
                      plannedSec: f.run.plan.totalSec, durationSec: Math.round(f.elapsed),
                      distanceMi: miles == null ? null : Math.round(miles * 100) / 100,
                      completed: f.completed, reason: f.reason, rpe: f.rpe, finishedAt: clock() });
+    if (f.run.mode === 'treadmill' && f.tmT) {
+      S.runs[0].runMph = f.tmT.runMph; S.runs[0].runInc = f.tmT.runInc;
+    }
     S.activeRun = null;
     fin = null; pick = null;
     lastSaved = { note: ev.note, result: ev.result };
@@ -293,11 +334,35 @@
       var bits = [RL.fmtTime(r.durationSec)];
       if (r.distanceMi) bits.push(r.distanceMi.toFixed(2) + ' mi');
       if (r.distanceMi && r.durationSec) bits.push(RL.fmtPace(r.durationSec / r.distanceMi) + '/mi');
+      if (r.runMph) bits.push(r.runMph.toFixed(1) + ' mph' + (r.runInc ? ' @ ' + r.runInc + '%' : ''));
       if (r.rpe) bits.push('effort ' + r.rpe);
       return '<div class="wrow"><div><b>' + esc(A.shortDate(r.date)) + ' · ' + (r.level ? 'Level ' + r.level : 'Custom') +
              (r.completed ? '' : ' (stopped early)') + '</b><br><span class="muted small">' +
              (r.mode === 'outdoor' ? 'Outdoor' : 'Treadmill') + ' · ' + esc(bits.join(' · ')) + '</span></div></div>';
     }).join('') + '</section>';
+  }
+
+  function tmCard(level, p) {
+    var t = p.tread || {}, x = RL.tmTargets(level, t);
+    function f(key, label, ph) {
+      return '<label class="tmf"><span>' + label + '</span><input class="field" id="tm_' + key + '" type="number" inputmode="decimal" step="0.1" placeholder="' + ph +
+             '" value="' + esc(t[key] == null ? '' : t[key]) + '" aria-label="' + label + '"></label>';
+    }
+    return '<div class="tmcard"><h2>Treadmill targets</h2>' +
+      '<p class="small">Run <b>' + RL.fmtTm({ mph: x.runMph, inc: x.runInc }) + '</b> <span class="muted">(' + RL.mphPace(x.runMph) + ' /mi)</span><br>' +
+      'Walk <b>' + RL.fmtTm({ mph: x.walkMph, inc: x.walkInc }) + '</b></p>' +
+      '<div class="grid2">' + f('run', 'Run speed (mph)', String(x.runMph)) + f('runInc', 'Run incline (%)', String(x.runInc)) +
+      f('walk', 'Walk speed (mph)', String(x.walkMph)) + f('walkInc', 'Walk incline (%)', String(x.walkInc)) + '</div>' +
+      '<p class="muted small">Starting suggestions, easy for this level. Type your own and they are remembered. The app calls out each change and estimates your distance from these speeds.</p></div>';
+  }
+  function stashTread() {
+    if (!document.getElementById('tm_run')) return;
+    var p = prefs(), t = p.tread || (p.tread = {});
+    ['run', 'runInc', 'walk', 'walkInc'].forEach(function (k) {
+      var e = document.getElementById('tm_' + k);
+      if (e) t[k] = e.value;
+    });
+    A.save();
   }
 
   function renderIdle() {
@@ -324,9 +389,12 @@
          '<div class="grid2"><button class="btn sm" data-act="runlvl" data-d="-1">− Easier</button>' +
          '<button class="btn sm" data-act="runlvl" data-d="1">Harder +</button></div>' +
          seg(2, [['outdoor', 'Outdoor (GPS)'], ['treadmill', 'Treadmill']], p.mode, 'runmode') +
+         (p.mode === 'treadmill' ? tmCard(level, p) : '') +
          seg(3, [['beep', 'Beeps'], ['both', 'Beeps + voice'], ['off', 'Silent']], p.cue, 'runcue') +
+         seg(2, [['mix', 'Mix with music'], ['loud', 'Loud, even on silent']], p.sound || 'mix', 'runsound') +
          '<button class="btn primary block" data-act="runstart">Start run</button>' +
          '<div class="stack" style="margin-top:10px"><button class="btn block" data-act="runtest">Test sound</button>' +
+         '<p class="muted small">Heard the voice but no beeps? Your iPhone\'s silent switch mutes beeps in Mix mode. Flip the ringer on, or pick Loud (it may pause your music).</p>' +
          '<p class="muted small">' + (('audioSession' in navigator)
            ? 'This browser can mix the cues with your music. Start your music first, then test.'
            : 'Mixing with music is not confirmed on this browser. Start your music, tap Test sound, and check that it keeps playing.') +
@@ -343,6 +411,7 @@
   function renderLive() {
     return '<section class="card live"><div class="eyebrow" id="runChip">&nbsp;</div>' +
       '<div class="phase warm" id="runPhase">&nbsp;</div><div class="clock" id="runClock">0:00</div>' +
+      '<div class="tmnow" id="runTm"></div>' +
       '<div class="muted" id="runNext">&nbsp;</div><div class="bar"><span id="runBar"></span></div>' +
       '<div class="stats"><div><span id="runElapsed">0:00</span><small>elapsed</small></div>' +
       '<div><span id="runDist">–</span><small>miles</small></div>' +
@@ -363,7 +432,9 @@
       h += '<p class="muted">' + (f.meters >= 30 ? mi.toFixed(2) + ' miles · ' + RL.fmtPace(f.elapsed / mi) + ' /mi average'
                                                    : 'No GPS distance recorded') + '</p>';
     } else {
-      h += '<input class="field" id="runTmMi" type="number" inputmode="decimal" step="0.01" placeholder="Treadmill distance in miles (optional)" value="' + esc(f.tm || '') + '" aria-label="Treadmill distance">';
+      if (f.tm === '' && f.tmEst > 0.01 && !f.tmTouched) f.tm = f.tmEst.toFixed(2);
+      h += '<input class="field" id="runTmMi" type="number" inputmode="decimal" step="0.01" placeholder="Treadmill distance in miles (optional)" value="' + esc(f.tm || '') + '" aria-label="Treadmill distance">' +
+           (f.tmEst > 0.01 ? '<p class="muted small">Filled in from your speeds (' + f.tmEst.toFixed(2) + ' mi). If the treadmill showed something different, type that instead.</p>' : '');
     }
     if (!f.completed) {
       h += '<h2 style="margin-top:14px">Why did you stop?</h2>' +
@@ -423,6 +494,10 @@
         }
         val = bits.join(' · ');
       }
+      if (run.mode === 'treadmill' && run.tm && state !== 'skip') {
+        var tx = RL.tmForSeg(sg, run.tm);
+        val += ' · ' + tx.mph.toFixed(1) + ' mph' + (tx.inc > 0 ? ' @ ' + tx.inc + '%' : '');
+      }
       rows += '<div class="drow ' + state + '"><span class="dic">' + ico + '</span><span class="dlab">' + esc(sg.label) +
               '</span><span class="dval">' + esc(val) + '</span></div>';
     });
@@ -449,7 +524,10 @@
       ph.className = 'phase ' + s.phase;
     }
     set('runClock', RL.fmtTime(Math.ceil(st.remaining)));
-    set('runNext', st.next ? 'Next: ' + { run: 'run', walk: 'walk', cool: 'cool-down', warm: 'warm-up' }[st.next.phase] + ' ' + RL.fmtMin(st.next.sec) : 'Last stretch');
+    var tmOn = run.mode === 'treadmill' && run.tm;
+    set('runTm', tmOn && st.seg ? RL.fmtTm(RL.tmForSeg(st.seg, run.tm)) : '');
+    set('runNext', st.next ? 'Next: ' + { run: 'run', walk: 'walk', cool: 'cool-down', warm: 'warm-up' }[st.next.phase] + ' ' + RL.fmtMin(st.next.sec) +
+        (tmOn ? ' · ' + RL.fmtTm(RL.tmForSeg(st.next, run.tm)) : '') : 'Last stretch');
     var bar = document.getElementById('runBar');
     if (bar && bar.style) bar.style.width = Math.min(100, st.elapsed / st.total * 100).toFixed(1) + '%';
     set('runElapsed', RL.fmtTime(st.elapsed));
@@ -478,12 +556,14 @@
 
   function act(name, d) {
     var p = prefs();
+    if (name.indexOf('run') === 0) stashTread();
     switch (name) {
       case 'runlvl':
         pick = Math.max(1, Math.min(RL.MAX_LEVEL, (pick || suggestion().level) + Number(d.d)));
         A.rerender(true); return;
       case 'runmode': p.mode = d.val; A.save(); A.rerender(true); return;
       case 'runcue': p.cue = d.val; A.save(); A.rerender(true); return;
+      case 'runsound': p.sound = d.val; A.save(); sessionType(); A.rerender(true); return;
       case 'runtest': testSound(); return;
       case 'runstart': startRun({ level: pick || suggestion().level }); return;
       case 'runstartcustom': startCustom(); return;
@@ -528,6 +608,7 @@
     // test hooks
     _setClock: function (fn) { clock = fn; },
     _tick: tick,
+    _resetAudio: function () { ac = null; keep = null; },
     _live: function () { return { run: run, fin: fin }; }
   };
 })();

@@ -107,6 +107,43 @@
     return out;
   }
 
+
+  // ---------- treadmill targets (speed in mph, incline in %) ----------
+  var WALK_MPH = 3.5, RUN_INC = 1, WALK_INC = 0;
+  function suggestRunMph(level) {
+    var n = Math.max(1, Math.min(MAX_LEVEL, level || 4));
+    return Math.round((5 + (n - 1) * 0.08) * 10) / 10;       // 5.0 mph at level 1 up to 5.7 at level 10
+  }
+  function num(v, lo, hi) {
+    var x = parseFloat(v);
+    return x >= lo && x <= hi ? Math.round(x * 10) / 10 : null;
+  }
+  // Suggested targets, with anything the runner typed in taking priority.
+  function tmTargets(level, tread) {
+    tread = tread || {};
+    var runMph = num(tread.run, 1, 15), walkMph = num(tread.walk, 1, 15),
+        runInc = num(tread.runInc, 0, 15), walkInc = num(tread.walkInc, 0, 15);
+    return { runMph: runMph == null ? suggestRunMph(level) : runMph,
+             walkMph: walkMph == null ? WALK_MPH : walkMph,
+             runInc: runInc == null ? RUN_INC : runInc,
+             walkInc: walkInc == null ? WALK_INC : walkInc };
+  }
+  function tmForSeg(seg, t) {
+    return seg.type === 'run' ? { mph: t.runMph, inc: t.runInc } : { mph: t.walkMph, inc: t.walkInc };
+  }
+  function mphPace(mph) { return fmtPace(3600 / mph); }
+  function fmtTm(x) { return x.mph.toFixed(1) + ' mph · ' + (x.inc % 1 ? x.inc.toFixed(1) : String(x.inc)) + '% incline'; }
+  // Miles covered if the runner kept to the targets for the first `elapsed` seconds.
+  function estMiles(segs, elapsed, t) {
+    var acc = 0, mi = 0;
+    for (var i = 0; i < segs.length && acc < elapsed; i++) {
+      var sec = Math.min(segs[i].sec, elapsed - acc);
+      mi += tmForSeg(segs[i], t).mph * sec / 3600;
+      acc += segs[i].sec;
+    }
+    return mi;
+  }
+
   // ---------- GPS distance ----------
   function haversine(a, b) {
     var R = 6371000, rad = Math.PI / 180;
@@ -181,7 +218,7 @@
     return { prog: next, result: 'repeat', note: 'Level ' + lvl + ' stays, try again next time.' };
   }
 
-  var api = { WARM: WARM, COOL: COOL, LEVELS: LEVELS, MAX_LEVEL: MAX_LEVEL, METERS_PER_MILE: METERS_PER_MILE,
+  var api = { suggestRunMph: suggestRunMph, tmTargets: tmTargets, tmForSeg: tmForSeg, mphPace: mphPace, fmtTm: fmtTm, estMiles: estMiles, WARM: WARM, COOL: COOL, LEVELS: LEVELS, MAX_LEVEL: MAX_LEVEL, METERS_PER_MILE: METERS_PER_MILE,
               fmtTime: fmtTime, fmtMin: fmtMin, fmtPace: fmtPace, milesOf: milesOf,
               buildSegments: buildSegments, totalSec: totalSec, levelPlan: levelPlan, customPlan: customPlan,
               stateAt: stateAt, cues: cues, haversine: haversine, newTrack: newTrack, resetAnchor: resetAnchor,

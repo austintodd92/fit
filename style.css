@@ -149,3 +149,9 @@ summary::-webkit-details-marker { display: none; }
 .drow.now .dval { color: var(--accent); }
 .drow.done .dic { color: var(--accent); }
 .drow.next, .drow.skip { color: var(--muted); }
+
+.tmnow { font-size: 22px; font-weight: 800; color: var(--accent); margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+.tmcard { text-align: left; margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); }
+.tmcard h2 { margin: 0 0 6px; }
+.tmf { display: block; font-size: 13px; color: var(--muted); }
+.tmf .field { margin-top: 4px; }
