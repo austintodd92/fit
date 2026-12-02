@@ -10,7 +10,7 @@
 
   // ---------- state ----------
   function defaults() {
-    return { v: 1, cycle: 0, profile: 'home', prog: JSON.parse(JSON.stringify(P.SEED)),
+    return { v: 1, cycle: 0, profile: 'home', abs: 'easy', prog: JSON.parse(JSON.stringify(P.SEED)),
              sessions: [], weights: [], tomb: [], active: null,
              runs: [], runProg: { level: 1, last: null, at: 0 },
              runPrefs: { mode: 'outdoor', cue: 'beep' }, activeRun: null,
@@ -92,7 +92,7 @@
   function startSession(idx) {
     var sess = P.SESSIONS[idx];
     S.active = { id: uid(), date: L.today(), typeIdx: idx, profile: S.profile, warm: false,
-                 exercises: sess.slots.map(function (sl) { return makeEx(sl.key, sl.opts[S.profile]); }) };
+                 abs: S.abs, exercises: sess.slots.map(function (sl) { return makeEx(sl.key, P.pickId(sl, S.profile, S.abs)); }) };
     summary = null;
     save();
   }
@@ -126,11 +126,18 @@
       }).join('') + '</div>';
   }
 
+  function absSeg() {
+    return '<div class="seg" role="group" aria-label="Abs difficulty">' +
+      Object.keys(P.ABS_LEVELS).map(function (k) {
+        return '<button class="' + (S.abs === k ? 'on' : '') + '" data-act="abslevel" data-p="' + k + '">' + esc(P.ABS_LEVELS[k]) + '</button>';
+      }).join('') + '</div>';
+  }
+
   function previewList(idx) {
     var sess = P.SESSIONS[idx];
     var shownCore = false;
     return '<ul class="plist">' + sess.slots.map(function (sl) {
-      var ex = P.EX[sl.opts[S.profile]];
+      var ex = P.EX[P.pickId(sl, S.profile, S.abs)];
       var sg = L.suggest(ex, S.prog[ex.id], L.today());
       var head = '';
       if (sl.block === 'core' && !shownCore) { shownCore = true; head = '<li class="subhead">Abs finisher · about 7 min</li>'; }
@@ -147,7 +154,7 @@
     h += '<section class="card"><div class="eyebrow">Next up</div><h1>' + esc(sess.name) + '</h1>' +
          '<p class="muted">' + esc(sess.blurb) + '</p>';
     if (last) h += '<p class="muted small">Last session: ' + esc(P.SESSIONS[last.typeIdx].name) + ', ' + relDays(last.date) + '</p>';
-    h += profileSeg() + previewList(idx) +
+    h += profileSeg() + absSeg() + previewList(idx) +
          '<button class="btn primary block" data-act="start" data-idx="' + idx + '">Start workout</button></section>';
     h += '<section class="card"><h2>Different session today?</h2><div class="grid2">' +
          P.SESSIONS.map(function (s, i) {
@@ -177,7 +184,8 @@
       var sl = slotFor(a, rec);
       if (sl && sl.block === 'core' && !shownCore) {
         shownCore = true;
-        h += '<h2 class="abshead">Abs finisher <span class="muted small">about 7 minutes</span></h2>';
+        h += '<h2 class="abshead">Abs finisher <span class="muted small">about 7 minutes</span></h2>' +
+          (a.abs !== 'std' ? '<p class="muted small abstip">Go slow. Stop a rep before your form slips, and stop if your lower back hurts. Tap Form tips on each move.</p>' : '');
       }
       h += renderEx(a, rec, ei);
     });
@@ -188,7 +196,7 @@
 
   function renderEx(a, rec, ei) {
     var ex = P.EX[rec.exId];
-    var alts = P.alternatives(slotFor(a, rec), a.profile);
+    var alts = P.alternatives(slotFor(a, rec), a.profile, a.abs);
     var h = '<section class="card' + (rec.skipped ? ' skipped' : '') + '"><div class="exhead"><div><h3>' + esc(ex.name) + '</h3>' +
             '<div class="target">' + rec.plannedSets + ' × ' + ex.lo + '–' + rec.top + (ex.unit === 'sec' ? ' sec' : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>' + ytLink(ex) + '</div>' +
             '<div class="row" style="margin:0">' +
@@ -199,6 +207,7 @@
     if (rec.atMax) h += '<span class="badge good">Top dumbbell weight: add reps instead</span>';
     if (rec.tempo) h += '<span class="badge good">Slow 3-second lowering</span>';
     if (rec.skipped) return h + '</section>';
+    if (ex.tips) h += '<details class="tips"><summary>Form tips</summary><ul>' + ex.tips.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></details>';
     h += '<div class="setlabels"><span></span><span>' + esc(P.UNIT[ex.kind]) + '</span><span>' + repWord(ex) + '</span><span></span></div>';
     rec.sets.forEach(function (s, si) {
       h += '<div class="set' + (s.done ? ' done' : '') + '"><span class="n">' + (si + 1) + '</span>' +
@@ -413,6 +422,7 @@
       case 'signout': FitSync.signOut(); sync.msg = ''; render(true); return;
       case 'dismiss': summary = null; render(); return;
       case 'profile': S.profile = d.p; save(); render(true); return;
+      case 'abslevel': S.abs = d.p; save(); render(true); return;
       case 'start': startSession(Number(d.idx)); render(); return;
       case 'tick': {
         var s = rec.sets[Number(d.si)];
@@ -432,7 +442,7 @@
       case 'skip': rec.skipped = !rec.skipped; save(); render(true); return;
       case 'swap': {
         if (rec.sets.some(function (x) { return x.done; }) && !confirm('Swapping clears the sets you logged for this exercise. Swap anyway?')) return;
-        var alts = P.alternatives(slotFor(a, rec), a.profile);
+        var alts = P.alternatives(slotFor(a, rec), a.profile, a.abs);
         var next = alts[(alts.indexOf(rec.exId) + 1) % alts.length];
         a.exercises[Number(d.ei)] = makeEx(rec.slot, next);
         save(); render(true); return;

@@ -155,3 +155,8 @@ summary::-webkit-details-marker { display: none; }
 .tmcard h2 { margin: 0 0 6px; }
 .tmf { display: block; font-size: 13px; color: var(--muted); }
 .tmf .field { margin-top: 4px; }
+
+.tips { margin: 2px 0 8px; font-size: 14px; }
+.tips summary { cursor: pointer; font-weight: 700; color: var(--accent); padding: 6px 0; }
+.tips ul { margin: 4px 0 6px; padding-left: 20px; color: var(--muted); }
+.abstip { margin: -2px 4px 8px; }

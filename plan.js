@@ -3,7 +3,8 @@
   'use strict';
 
   var UNIT = { db: 'lb each', cable: 'lb', smith: 'lb / side', bw: '+ lb' };
-  var PROFILES = { home: 'Apartment gym', hotel: 'Hotel gym', bw: 'Bodyweight only' };
+  var PROFILES = { home: 'Apartment', hotel: 'Hotel', bw: 'Bodyweight', gym: 'Full gym' };
+  var ABS_LEVELS = { easy: 'Beginner abs', std: 'Standard abs' };
   var WARMUP = 'Did my active shoulder warm-up';
 
   var EX = {};
@@ -12,6 +13,7 @@
                step: step, max: max || null, note: note || '' };
     if (more) Object.keys(more).forEach(function (k) { EX[id][k] = more[k]; });
   }
+  function tips(id, list) { EX[id].tips = list; }
   // Timed holds count seconds in the reps box and grow 5 seconds at a time.
   var HOLD = { unit: 'sec', hold: true, rstep: 5 };
 
@@ -73,6 +75,40 @@
   def('cable_crunch', 'Cable crunch', 'cable', 2, 12, 20, 5);
   def('pallof_press', 'Cable Pallof press', 'cable', 2, 10, 12, 5, null, 'Per side, resist the twist');
 
+  // Full gym: machines and barbells (weights are the total on the bar or the stack).
+  def('barbell_bench', 'Barbell bench press', 'cable', 4, 6, 10, 5, null, 'Total weight including the 45 lb bar. Use a spotter or safeties');
+  def('machine_shoulder_press', 'Machine shoulder press', 'cable', 3, 8, 12, 5);
+  def('incline_db_press', 'Incline dumbbell press', 'db', 3, 8, 12, 5, 50);
+  def('pec_deck', 'Pec deck', 'cable', 3, 10, 15, 5);
+  def('leg_press', 'Leg press', 'cable', 3, 10, 15, 10, null, 'Total plate weight; do not lock your knees');
+  def('barbell_squat', 'Barbell back squat', 'cable', 3, 6, 10, 5, null, 'Total weight including the bar. Use the safeties');
+  def('barbell_rdl', 'Barbell Romanian deadlift', 'cable', 3, 8, 12, 5, null, 'Total weight including the bar');
+  def('barbell_hip_thrust', 'Barbell hip thrust', 'cable', 3, 8, 12, 10, null, 'Total weight including the bar; use a pad');
+  def('calf_machine', 'Standing calf raise machine', 'cable', 3, 10, 15, 10);
+  def('reverse_pec_deck', 'Reverse pec deck', 'cable', 3, 12, 20, 5);
+
+  // Beginner abs: gentle moves that teach the position of the spine and ribs
+  def('pelvic_tilt', 'Pelvic tilt', 'bw', 2, 8, 15, 0, null, 'Slow, small movement');
+  def('heel_taps', 'Lying heel taps', 'bw', 2, 8, 16, 0, null, 'Count both legs');
+  def('bird_dog', 'Bird dog', 'bw', 2, 6, 12, 0, null, 'Reps per side, slow');
+  def('curl_up', 'Curl-up', 'bw', 2, 6, 14, 0, null, 'Head and shoulders only lift a little');
+  def('incline_plank', 'Incline plank (hands on bench)', 'bw', 2, 15, 40, 0, null, 'Hands on a bench or the wall', HOLD);
+  def('knee_side_plank', 'Side plank on knees', 'bw', 2, 10, 30, 0, null, 'Seconds per side', HOLD);
+
+  tips('pelvic_tilt', ['Lie on your back, knees bent, feet flat.', 'Flatten your lower back into the floor by tucking your tailbone up slightly.', 'Hold one second, relax, repeat. If you feel your thighs doing the work, make the movement smaller.']);
+  tips('heel_taps', ['Lie on your back, knees bent at 90 degrees over your hips, lower back pressed flat.', 'Lower one heel toward the floor, tap, bring it back, then switch.', 'If your back arches off the floor, tap higher. Flat back matters more than range.']);
+  tips('bird_dog', ['Hands under shoulders, knees under hips, back flat like a tabletop.', 'Reach one arm and the opposite leg out slowly. Do not let your hips rotate or your back sag.', 'Start with just the legs, or just the arms, if balance is hard.']);
+  tips('curl_up', ['Lie on your back, one knee bent, hands flat under the small of your back.', 'Lift only your head and shoulders about an inch or two, keeping your neck long.', 'Look at the ceiling, not your knees. Do not pull on your neck.']);
+  tips('incline_plank', ['Hands on a bench or the wall, body in one straight line from head to heels.', 'Squeeze your glutes and pull your ribs down toward your hips. Do not let your hips sag or pike.', 'Stop the set when your hips drop. Lower the bench or wall height to make it harder later.']);
+  tips('knee_side_plank', ['Lie on your side, elbow under your shoulder, knees bent.', 'Lift your hips so your body is straight from knees to head. Do not roll forward or backward.', 'Keep breathing normally. Switch sides for the second set.']);
+  tips('plank', ['Elbows under shoulders, body in one straight line.', 'Squeeze glutes and pull your ribs down toward your hips.', 'Stop when your hips sag or your lower back aches.']);
+  tips('side_plank', ['Elbow under shoulder, feet stacked or staggered.', 'Lift your hips until your body is a straight line. Do not let the hips drop.']);
+  tips('dead_bug', ['Lower back pressed flat into the floor the whole time.', 'Lower the opposite arm and leg slowly. Go only as far as your back stays flat.']);
+  tips('hollow_hold', ['Press your lower back into the floor, lift shoulders and legs slightly.', 'If your back arches, bend the knees or lift the legs higher.']);
+  tips('reverse_crunch', ['Knees bent, curl your hips off the floor using your lower abs, not momentum.', 'Lower slowly.']);
+  tips('leg_raise', ['Keep your lower back flat. If it arches, bend your knees or lower the legs less.']);
+  tips('bicycle_crunch', ['Slow and controlled, hands light behind your head, do not pull on your neck.']);
+
   var SESSIONS = [
     { id: 'push', name: 'Upper push', blurb: 'Chest, shoulders, triceps.', slots: [
       { key: 'press', opts: { home: 'db_bench', hotel: 'db_bench', bw: 'pushup' }, extra: ['smith_bench'] },
@@ -112,6 +148,34 @@
     ] }
   ];
 
+  var GYM = {
+    press: 'barbell_bench', shoulder: 'machine_shoulder_press', fly: 'pec_deck', triceps: 'cable_pushdown', lateral: 'lat_raise',
+    squat: 'leg_press', hinge: 'barbell_rdl', glute: 'barbell_hip_thrust', calves: 'calf_machine',
+    row: 'cable_row', vertical: 'lat_pulldown', rear: 'reverse_pec_deck', biceps: 'db_curl',
+    split: 'db_split_squat', press2: 'incline_db_press', row2: 'db_row'
+  };
+  var EASY = {
+    push:  { core1: 'incline_plank', core2: 'curl_up', core3: 'bird_dog' },
+    lower: { core1: 'knee_side_plank', core2: 'heel_taps', core3: 'pelvic_tilt' },
+    pull:  { core1: 'pelvic_tilt', core2: 'bird_dog', core3: 'curl_up' },
+    full:  { core1: 'incline_plank', core2: 'heel_taps', core3: 'pelvic_tilt' }
+  };
+  SESSIONS.forEach(function (s) {
+    s.slots.forEach(function (sl) {
+      sl.opts.gym = GYM[sl.key] || sl.opts.home;
+      if (sl.block === 'core') {
+        sl.easy = EASY[s.id][sl.key];
+        sl.extra = (sl.extra || []).filter(function (id) { return id !== sl.easy; });
+      }
+    });
+  });
+  var ALL_EASY = ['pelvic_tilt', 'heel_taps', 'bird_dog', 'curl_up', 'incline_plank', 'knee_side_plank'];
+  // The exercise a slot uses for this place and abs level.
+  function pickId(slot, profile, abs) {
+    if (slot.block === 'core' && abs !== 'std' && slot.easy) return slot.easy;
+    return slot.opts[profile] || slot.opts.home;
+  }
+
   // Your known starting points (per-side for smith, lb each for dumbbells).
   var SEED = {
     db_bench: { load: 45, extra: 0, miss: 0, last: null },
@@ -120,10 +184,10 @@
   };
 
   // Every distinct exercise a slot can be swapped between, profile choice first.
-  function alternatives(slot, profile) {
+  function alternatives(slot, profile, abs) {
     var seen = {}, out = [];
-    [slot.opts[profile]].concat(Object.keys(slot.opts).map(function (k) { return slot.opts[k]; }),
-                                slot.extra || []).forEach(function (id) {
+    [pickId(slot, profile, abs)].concat(slot.easy ? [slot.easy] : [], Object.keys(slot.opts).map(function (k) { return slot.opts[k]; }),
+                                (slot.block === 'core' ? ALL_EASY : []), slot.extra || []).forEach(function (id) {
       if (!seen[id]) { seen[id] = 1; out.push(id); }
     });
     return out;
@@ -135,7 +199,7 @@
     return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
   }
 
-  var api = { ytUrl: ytUrl, UNIT: UNIT, PROFILES: PROFILES, WARMUP: WARMUP, EX: EX, SESSIONS: SESSIONS,
+  var api = { pickId: pickId, ABS_LEVELS: ABS_LEVELS, ytUrl: ytUrl, UNIT: UNIT, PROFILES: PROFILES, WARMUP: WARMUP, EX: EX, SESSIONS: SESSIONS,
               SEED: SEED, alternatives: alternatives };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FitPlan = api;

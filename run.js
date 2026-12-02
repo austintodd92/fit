@@ -165,7 +165,7 @@
             plan: planFor(opts.level, opts.custom), track: RL.newTrack(), last: null, ck: 0,
             segDist: [], skipped: {}, lastDist: 0 };
     run.tm = RL.tmTargets(run.level || 4, p.tread);
-    sessionType(); audio(); keepAlive(); lockScreen();
+    sessionType(); audio(); keepAlive(); lockScreen(); calmKeyboard();
     if (run.mode === 'outdoor') startGPS(); else gps.status = 'off';
     begin();
   }
@@ -260,7 +260,7 @@
             segDist: cp.segDist || [], skipped: cp.skipped || {}, lastDist: cp.dist || 0,
             tm: cp.tm || RL.tmTargets(cp.level || 4, prefs().tread) };
     run.last = RL.stateAt(run.plan.segs, elapsed());   // no cue for a moment already in progress
-    sessionType(); audio(); keepAlive(); lockScreen();
+    sessionType(); audio(); keepAlive(); lockScreen(); calmKeyboard();
     if (run.mode === 'outdoor') startGPS(); else gps.status = 'off';
     begin();
   }
@@ -591,6 +591,15 @@
       tick();
     }
   });
+
+  // Shaking the phone while running can pop up iOS "Undo Typing". Drop focus from any text box when a
+  // run starts, and refuse undo/redo requests while a run is active.
+  function calmKeyboard() {
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* ignore */ }
+  }
+  document.addEventListener('beforeinput', function (e) {
+    if (run && /^history(Undo|Redo)$/.test(e.inputType || '')) e.preventDefault();
+  }, true);
 
   // Remember whether the panel is open, so it stays that way for the whole run.
   document.addEventListener('toggle', function (e) {
