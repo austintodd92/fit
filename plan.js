@@ -5,6 +5,7 @@
   var UNIT = { db: 'lb each', cable: 'lb', smith: 'lb / side', bw: '+ lb' };
   var PROFILES = { home: 'Apartment', hotel: 'Hotel', bw: 'Bodyweight', gym: 'Full gym' };
   var ABS_LEVELS = { easy: 'Beginner abs', std: 'Standard abs' };
+  var LENGTHS = { std: 'Standard length', long: 'Longer (+1 set)' };
   var WARMUP = 'Did my active shoulder warm-up';
 
   var EX = {};
@@ -62,18 +63,18 @@
   def('bw_split_squat', 'Bodyweight split squat', 'bw', 3, 8, 15, 0, null, 'Per leg');
 
   // Abs finisher (2 sets each, about 6-8 minutes for three moves)
-  def('plank', 'Plank', 'bw', 2, 30, 60, 0, null, 'Hold, ribs down, squeeze glutes', HOLD);
-  def('side_plank', 'Side plank', 'bw', 2, 20, 45, 0, null, 'Seconds per side', HOLD);
-  def('hollow_hold', 'Hollow body hold', 'bw', 2, 15, 40, 0, null, 'Lower back stays on the floor', HOLD);
-  def('dead_bug', 'Dead bug', 'bw', 2, 8, 14, 0, null, 'Reps per side, slow');
-  def('leg_raise', 'Lying leg raise', 'bw', 2, 10, 18, 0, null, 'Lower back stays flat');
-  def('reverse_crunch', 'Reverse crunch', 'bw', 2, 10, 20, 0);
-  def('bicycle_crunch', 'Bicycle crunch', 'bw', 2, 20, 40, 0, null, 'Count both sides');
-  def('flutter_kicks', 'Flutter kicks', 'bw', 2, 20, 40, 0, null, 'Count every kick');
-  def('mountain_climber', 'Mountain climbers', 'bw', 2, 30, 60, 0, null, 'Count every knee');
-  def('russian_twist', 'Russian twist', 'bw', 2, 20, 40, 0, null, 'Count both sides; add a dumbbell in + lb');
-  def('cable_crunch', 'Cable crunch', 'cable', 2, 12, 20, 5);
-  def('pallof_press', 'Cable Pallof press', 'cable', 2, 10, 12, 5, null, 'Per side, resist the twist');
+  def('plank', 'Plank', 'bw', 3, 30, 60, 0, null, 'Hold, ribs down, squeeze glutes', HOLD);
+  def('side_plank', 'Side plank', 'bw', 3, 20, 45, 0, null, 'Seconds per side', HOLD);
+  def('hollow_hold', 'Hollow body hold', 'bw', 3, 15, 40, 0, null, 'Lower back stays on the floor', HOLD);
+  def('dead_bug', 'Dead bug', 'bw', 3, 8, 14, 0, null, 'Reps per side, slow');
+  def('leg_raise', 'Lying leg raise', 'bw', 3, 10, 18, 0, null, 'Lower back stays flat');
+  def('reverse_crunch', 'Reverse crunch', 'bw', 3, 10, 20, 0);
+  def('bicycle_crunch', 'Bicycle crunch', 'bw', 3, 20, 40, 0, null, 'Count both sides');
+  def('flutter_kicks', 'Flutter kicks', 'bw', 3, 20, 40, 0, null, 'Count every kick');
+  def('mountain_climber', 'Mountain climbers', 'bw', 3, 30, 60, 0, null, 'Count every knee');
+  def('russian_twist', 'Russian twist', 'bw', 3, 20, 40, 0, null, 'Count both sides; add a dumbbell in + lb');
+  def('cable_crunch', 'Cable crunch', 'cable', 3, 12, 20, 5);
+  def('pallof_press', 'Cable Pallof press', 'cable', 3, 10, 12, 5, null, 'Per side, resist the twist');
 
   // Full gym: machines and barbells (weights are the total on the bar or the stack).
   def('barbell_bench', 'Barbell bench press', 'cable', 4, 6, 10, 5, null, 'Total weight including the 45 lb bar. Use a spotter or safeties');
@@ -88,13 +89,17 @@
   def('reverse_pec_deck', 'Reverse pec deck', 'cable', 3, 12, 20, 5);
 
   // Beginner abs: gentle moves that teach the position of the spine and ribs
-  def('pelvic_tilt', 'Pelvic tilt', 'bw', 2, 8, 15, 0, null, 'Slow, small movement');
-  def('heel_taps', 'Lying heel taps', 'bw', 2, 8, 16, 0, null, 'Count both legs');
-  def('bird_dog', 'Bird dog', 'bw', 2, 6, 12, 0, null, 'Reps per side, slow');
-  def('curl_up', 'Curl-up', 'bw', 2, 6, 14, 0, null, 'Head and shoulders only lift a little');
-  def('incline_plank', 'Incline plank (hands on bench)', 'bw', 2, 15, 40, 0, null, 'Hands on a bench or the wall', HOLD);
-  def('knee_side_plank', 'Side plank on knees', 'bw', 2, 10, 30, 0, null, 'Seconds per side', HOLD);
+  def('pelvic_tilt', 'Pelvic tilt', 'bw', 3, 8, 15, 0, null, 'Slow, small movement');
+  def('heel_taps', 'Lying heel taps', 'bw', 3, 10, 20, 0, null, 'Count both legs');
+  def('bird_dog', 'Bird dog', 'bw', 3, 8, 14, 0, null, 'Reps per side, hold each rep 2 seconds');
+  def('curl_up', 'Curl-up', 'bw', 3, 6, 14, 0, null, 'Head and shoulders only lift a little');
+  def('incline_plank', 'Incline plank (hands on bench)', 'bw', 3, 15, 40, 0, null, 'Hands on a bench or the wall', HOLD);
+  def('knee_side_plank', 'Side plank on knees', 'bw', 3, 15, 35, 0, null, 'Seconds per side', HOLD);
+  def('forearm_plank', 'Forearm plank', 'bw', 3, 20, 45, 0, null, 'Hold, ribs down, squeeze glutes', HOLD);
+  def('slow_crunch', 'Slow crunch', 'bw', 3, 10, 18, 0, null, '2 seconds up, 2 seconds down');
 
+  tips('forearm_plank', ['Elbows under shoulders, body in one straight line from head to heels.', 'Squeeze your glutes and pull your ribs down toward your hips.', 'Stop the set when your hips sag or your lower back aches. If you hit the top time with perfect form, move on to the standard plank.']);
+  tips('slow_crunch', ['Lie on your back, knees bent, hands lightly behind your head, elbows wide.', 'Curl your ribs toward your hips, taking 2 seconds up and 2 seconds down. Do not pull on your neck.', 'Pause at the top and exhale. If your neck tires first, put your tongue on the roof of your mouth and keep your chin slightly tucked.']);
   tips('pelvic_tilt', ['Lie on your back, knees bent, feet flat.', 'Flatten your lower back into the floor by tucking your tailbone up slightly.', 'Hold one second, relax, repeat. If you feel your thighs doing the work, make the movement smaller.']);
   tips('heel_taps', ['Lie on your back, knees bent at 90 degrees over your hips, lower back pressed flat.', 'Lower one heel toward the floor, tap, bring it back, then switch.', 'If your back arches off the floor, tap higher. Flat back matters more than range.']);
   tips('bird_dog', ['Hands under shoulders, knees under hips, back flat like a tabletop.', 'Reach one arm and the opposite leg out slowly. Do not let your hips rotate or your back sag.', 'Start with just the legs, or just the arms, if balance is hard.']);
@@ -155,10 +160,10 @@
     split: 'db_split_squat', press2: 'incline_db_press', row2: 'db_row'
   };
   var EASY = {
-    push:  { core1: 'incline_plank', core2: 'curl_up', core3: 'bird_dog' },
-    lower: { core1: 'knee_side_plank', core2: 'heel_taps', core3: 'pelvic_tilt' },
-    pull:  { core1: 'pelvic_tilt', core2: 'bird_dog', core3: 'curl_up' },
-    full:  { core1: 'incline_plank', core2: 'heel_taps', core3: 'pelvic_tilt' }
+    push:  { core1: 'forearm_plank', core2: 'slow_crunch', core3: 'bird_dog' },
+    lower: { core1: 'knee_side_plank', core2: 'dead_bug', core3: 'heel_taps' },
+    pull:  { core1: 'dead_bug', core2: 'bird_dog', core3: 'slow_crunch' },
+    full:  { core1: 'forearm_plank', core2: 'reverse_crunch', core3: 'heel_taps' }
   };
   SESSIONS.forEach(function (s) {
     s.slots.forEach(function (sl) {
@@ -169,7 +174,7 @@
       }
     });
   });
-  var ALL_EASY = ['pelvic_tilt', 'heel_taps', 'bird_dog', 'curl_up', 'incline_plank', 'knee_side_plank'];
+  var ALL_EASY = ['forearm_plank', 'slow_crunch', 'bird_dog', 'dead_bug', 'heel_taps', 'knee_side_plank', 'curl_up', 'incline_plank', 'pelvic_tilt'];
   // The exercise a slot uses for this place and abs level.
   function pickId(slot, profile, abs) {
     if (slot.block === 'core' && abs !== 'std' && slot.easy) return slot.easy;
@@ -199,7 +204,7 @@
     return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
   }
 
-  var api = { pickId: pickId, ABS_LEVELS: ABS_LEVELS, ytUrl: ytUrl, UNIT: UNIT, PROFILES: PROFILES, WARMUP: WARMUP, EX: EX, SESSIONS: SESSIONS,
+  var api = { LENGTHS: LENGTHS, pickId: pickId, ABS_LEVELS: ABS_LEVELS, ytUrl: ytUrl, UNIT: UNIT, PROFILES: PROFILES, WARMUP: WARMUP, EX: EX, SESSIONS: SESSIONS,
               SEED: SEED, alternatives: alternatives };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FitPlan = api;

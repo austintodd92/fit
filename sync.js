@@ -83,11 +83,15 @@
     var waists = mergeAt(local.waists, remote.waists, dead, function (a, b) {
       return a.date < b.date ? -1 : a.date > b.date ? 1 : idCmp(a, b);
     });
+    var dateCmp = function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : idCmp(a, b); };
+    var stretches = mergeAt(local.stretches, remote.stretches, dead, dateCmp);
+    var flex = mergeAt(local.flex, remote.flex, dead, dateCmp);
     var body = newer(local.body, remote.body) || { bf: '', ffm: '', date: '', at: 0 };
 
     var cycle = sessions.length ? (sessions[0].typeIdx + 1) % N_TYPES : (local.cycle || 0);
     return { v: 1, sessions: sessions, weights: weights, tomb: tomb, prog: prog, cycle: cycle,
-             runs: runs, runProg: runProg, waists: waists, body: body };
+             runs: runs, runProg: runProg, waists: waists, body: body,
+             stretches: stretches, flex: flex };
   }
   function normalize(p) { return mergeStates(p, null); }
 

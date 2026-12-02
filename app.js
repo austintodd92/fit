@@ -10,11 +10,12 @@
 
   // ---------- state ----------
   function defaults() {
-    return { v: 1, cycle: 0, profile: 'home', abs: 'easy', prog: JSON.parse(JSON.stringify(P.SEED)),
+    return { v: 1, cycle: 0, profile: 'home', abs: 'easy', len: 'std', prog: JSON.parse(JSON.stringify(P.SEED)),
              sessions: [], weights: [], tomb: [], active: null,
              runs: [], runProg: { level: 1, last: null, at: 0 },
              runPrefs: { mode: 'outdoor', cue: 'beep' }, activeRun: null,
-             waists: [], body: { bf: '', ffm: '', date: '', at: 0 } };
+             waists: [], body: { bf: '', ffm: '', date: '', at: 0 },
+             stretches: [], flex: [], stretchPrefs: { len: 'full', hold: 'auto' } };
   }
   // Drops data from the removed meal feature and anything that no longer fits the plan.
   function clean(s) {
@@ -78,9 +79,10 @@
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
   // ---------- session building ----------
-  function makeEx(slotKey, exId) {
+  function makeEx(slotKey, exId, bonus) {
     var ex = P.EX[exId];
     var sg = L.suggest(ex, S.prog[exId], L.today());
+    sg.sets += bonus || 0;
     var sets = [];
     for (var i = 0; i < sg.sets; i++) {
       sets.push({ w: sg.load, r: null, done: false });
@@ -92,7 +94,8 @@
   function startSession(idx) {
     var sess = P.SESSIONS[idx];
     S.active = { id: uid(), date: L.today(), typeIdx: idx, profile: S.profile, warm: false,
-                 abs: S.abs, exercises: sess.slots.map(function (sl) { return makeEx(sl.key, P.pickId(sl, S.profile, S.abs)); }) };
+                 abs: S.abs, len: S.len,
+                 exercises: sess.slots.map(function (sl) { return makeEx(sl.key, P.pickId(sl, S.profile, S.abs), S.len === 'long' && !sl.block ? 1 : 0); }) };
     summary = null;
     save();
   }
@@ -107,6 +110,7 @@
     if (view === 'today') html = renderToday();
     else if (view === 'history') html = renderHistory();
     else if (view === 'run') html = window.FitRunUI ? FitRunUI.render() : '';
+    else if (view === 'stretch') html = window.FitStretchUI ? FitStretchUI.render() : '';
     else if (view === 'progress') html = renderProgress();
     else html = renderSettings();
     app.innerHTML = html;
@@ -116,6 +120,7 @@
     }
     window.scrollTo(0, keepScroll ? y : 0);
     if (view === 'run' && window.FitRunUI) FitRunUI.afterRender();
+    if (view === 'stretch' && window.FitStretchUI) FitStretchUI.afterRender();
   }
 
   function profileSeg() {
@@ -133,6 +138,13 @@
       }).join('') + '</div>';
   }
 
+  function lenSeg() {
+    return '<div class="seg" role="group" aria-label="Workout length">' +
+      Object.keys(P.LENGTHS).map(function (k) {
+        return '<button class="' + (S.len === k ? 'on' : '') + '" data-act="lenlevel" data-p="' + k + '">' + esc(P.LENGTHS[k]) + '</button>';
+      }).join('') + '</div>';
+  }
+
   function previewList(idx) {
     var sess = P.SESSIONS[idx];
     var shownCore = false;
@@ -140,8 +152,8 @@
       var ex = P.EX[P.pickId(sl, S.profile, S.abs)];
       var sg = L.suggest(ex, S.prog[ex.id], L.today());
       var head = '';
-      if (sl.block === 'core' && !shownCore) { shownCore = true; head = '<li class="subhead">Abs finisher · about 7 min</li>'; }
-      return head + '<li><span>' + esc(ex.name) + ' ' + ytLink(ex) + '</span><span class="meta">' + sg.sets + ' × ' + ex.lo + '–' + sg.top +
+      if (sl.block === 'core' && !shownCore) { shownCore = true; head = '<li class="subhead">Abs finisher · about 9 min</li>'; }
+      return head + '<li><span>' + esc(ex.name) + ' ' + ytLink(ex) + '</span><span class="meta">' + (sg.sets + (S.len === 'long' && !sl.block ? 1 : 0)) + ' × ' + ex.lo + '–' + sg.top +
              (ex.unit === 'sec' ? ' sec' : '') + (ex.kind === 'bw' ? '' : ' · ' + esc(fmtLoad(ex, sg.load))) + '</span></li>';
     }).join('') + '</ul>';
   }
@@ -154,7 +166,7 @@
     h += '<section class="card"><div class="eyebrow">Next up</div><h1>' + esc(sess.name) + '</h1>' +
          '<p class="muted">' + esc(sess.blurb) + '</p>';
     if (last) h += '<p class="muted small">Last session: ' + esc(P.SESSIONS[last.typeIdx].name) + ', ' + relDays(last.date) + '</p>';
-    h += profileSeg() + absSeg() + previewList(idx) +
+    h += profileSeg() + absSeg() + lenSeg() + previewList(idx) +
          '<button class="btn primary block" data-act="start" data-idx="' + idx + '">Start workout</button></section>';
     h += '<section class="card"><h2>Different session today?</h2><div class="grid2">' +
          P.SESSIONS.map(function (s, i) {
@@ -184,7 +196,7 @@
       var sl = slotFor(a, rec);
       if (sl && sl.block === 'core' && !shownCore) {
         shownCore = true;
-        h += '<h2 class="abshead">Abs finisher <span class="muted small">about 7 minutes</span></h2>' +
+        h += '<h2 class="abshead">Abs finisher <span class="muted small">about 9 minutes</span></h2>' +
           (a.abs !== 'std' ? '<p class="muted small abstip">Go slow. Stop a rep before your form slips, and stop if your lower back hurts. Tap Form tips on each move.</p>' : '');
       }
       h += renderEx(a, rec, ei);
@@ -423,6 +435,7 @@
       case 'dismiss': summary = null; render(); return;
       case 'profile': S.profile = d.p; save(); render(true); return;
       case 'abslevel': S.abs = d.p; save(); render(true); return;
+      case 'lenlevel': S.len = d.p; save(); render(true); return;
       case 'start': startSession(Number(d.idx)); render(); return;
       case 'tick': {
         var s = rec.sets[Number(d.si)];
@@ -444,7 +457,7 @@
         if (rec.sets.some(function (x) { return x.done; }) && !confirm('Swapping clears the sets you logged for this exercise. Swap anyway?')) return;
         var alts = P.alternatives(slotFor(a, rec), a.profile, a.abs);
         var next = alts[(alts.indexOf(rec.exId) + 1) % alts.length];
-        a.exercises[Number(d.ei)] = makeEx(rec.slot, next);
+        a.exercises[Number(d.ei)] = makeEx(rec.slot, next, a.len === 'long' && !slotFor(a, rec).block ? 1 : 0);
         save(); render(true); return;
       }
       case 'finish': finishSession(); return;
@@ -507,6 +520,7 @@
         save(); render(true); scheduleSync(300); return;
       default:
         if (name.indexOf('run') === 0 && window.FitRunUI) FitRunUI.act(name, d);
+        else if (name.indexOf('sx') === 0 && window.FitStretchUI) FitStretchUI.act(name, d);
     }
   }
 
@@ -541,7 +555,7 @@
   function payload() {
     return { v: 1, sessions: S.sessions, weights: S.weights, tomb: S.tomb || [], prog: S.prog,
              runs: S.runs || [], runProg: S.runProg,
-             waists: S.waists || [], body: S.body };
+             waists: S.waists || [], body: S.body, stretches: S.stretches || [], flex: S.flex || [] };
   }
   function setSyncStatus(msg) {
     sync.msg = msg;
@@ -568,7 +582,7 @@
       var merged = FitSync.mergeStates(payload(), res.merged);
       S.sessions = merged.sessions; S.weights = merged.weights; S.tomb = merged.tomb;
       S.prog = merged.prog; S.cycle = merged.cycle; S.runs = merged.runs; S.runProg = merged.runProg;
-      S.waists = merged.waists; S.body = merged.body;
+      S.waists = merged.waists; S.body = merged.body; S.stretches = merged.stretches; S.flex = merged.flex;
       save();
       sync.last = Date.now();
       setSyncStatus('Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
@@ -642,6 +656,7 @@
   window.FitApp = { state: function () { return S; }, save: save, toast: toast, esc: esc, uid: uid, shortDate: shortDate,
                     rerender: function (keep) { render(keep); }, sync: scheduleSync };
   if (window.FitRunUI) FitRunUI.init(window.FitApp);
+  if (window.FitStretchUI) FitStretchUI.init(window.FitApp);
 
   window.__fit = { act: act, onInput: onInput, render: render, state: function () { return S; },
                    setView: function (v) { view = v; }, syncNow: syncNow };
