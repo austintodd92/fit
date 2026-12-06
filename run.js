@@ -32,8 +32,6 @@
     var C = window.AudioContext || window.webkitAudioContext;
     if (!C) return null;
     if (!ac) ac = new C();
-    // iOS can leave the context "suspended" or "interrupted" (after speech, a call, a lock), not only "suspended"
-    if (ac.state !== 'running' && ac.resume) { try { var p = ac.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } }
     return ac;
   }
   // Run fn once the audio context is really running, so a beep is never scheduled into silence.
@@ -45,8 +43,15 @@
     try { var p = a.resume(); if (p && p.then) p.then(go, go); else go(); } catch (e) { go(); }
     setTimeout(go, 400);
   }
+  var susT = null;
+  function releaseSoon(ms) {
+    if (susT) clearTimeout(susT);
+    susT = setTimeout(function () { try { if (ac && ac.suspend) { var p = ac.suspend(); if (p && p.catch) p.catch(function () {}); } } catch (e) { /* ignore */ } }, ms);
+  }
+  function primeAudio() { whenReady(function () { releaseSoon(300); }); }   // unlock on the tap, then let go
   function beep(freq, len, delay, vol) {
     whenReady(function (a) {
+      releaseSoon((delay + len) * 1000 + 250);
       var t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
       o.type = 'sine';
       o.frequency.value = freq;
@@ -64,6 +69,8 @@
       if (window.speechSynthesis) {
         var u = new SpeechSynthesisUtterance(text);
         u.rate = 1.05;
+        try { if (navigator.audioSession && prefs().sound !== 'loud') navigator.audioSession.type = 'auto'; } catch (e) { /* ignore */ }
+        u.onend = u.onerror = function () { sessionType(); };
         window.speechSynthesis.speak(u);
       }
     } catch (e) { /* voice not available */ }
@@ -90,7 +97,6 @@
   }
   function testSound() {
     sessionType();
-    audio();
     // beeps only (voice is what most often pauses music on iPhone), then release audio so music can carry on
     var keep = prefs().cue;
     if (keep === 'both') prefs().cue = 'beep';
@@ -153,7 +159,7 @@
             plan: planFor(opts.level, opts.custom), track: RL.newTrack(), last: null, ck: 0,
             segDist: [], skipped: {}, lastDist: 0 };
     run.tm = RL.tmTargets(run.level || 4, p.tread);
-    sessionType(); audio(); lockScreen(); calmKeyboard();
+    sessionType(); primeAudio(); lockScreen(); calmKeyboard();
     if (run.mode === 'outdoor') startGPS(); else gps.status = 'off';
     begin();
   }
@@ -247,7 +253,7 @@
             segDist: cp.segDist || [], skipped: cp.skipped || {}, lastDist: cp.dist || 0,
             tm: cp.tm || RL.tmTargets(cp.level || 4, prefs().tread) };
     run.last = RL.stateAt(run.plan.segs, elapsed());   // no cue for a moment already in progress
-    sessionType(); audio(); lockScreen(); calmKeyboard();
+    sessionType(); primeAudio(); lockScreen(); calmKeyboard();
     if (run.mode === 'outdoor') startGPS(); else gps.status = 'off';
     begin();
   }
