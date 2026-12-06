@@ -167,3 +167,15 @@ summary::-webkit-details-marker { display: none; }
 .dot.on { background: var(--accent); border-color: var(--accent); }
 .tipslist { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: 15px; }
 .tipslist li { margin-bottom: 6px; }
+
+#timerBar { position: fixed; left: 12px; right: 12px; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center;
+  justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 16px; background: #0f172a; color: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+#timerBar[hidden] { display: none; }
+#timerBar .tb-main { display: flex; flex-direction: column; min-width: 0; }
+#timerBar #tbLabel { font-size: 13px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#timerBar #tbClock { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+#timerBar .tb-btns { display: flex; gap: 6px; }
+#timerBar button { min-height: 44px; min-width: 52px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff; font-weight: 700; font-size: 15px; }
+#timerBar button.strong { background: #fff; color: #0f172a; border-color: #fff; }
+body.timing #app { padding-bottom: 170px; }
+body.timing #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }

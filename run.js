@@ -59,23 +59,6 @@
       o.stop(t + len + 0.03);
     });
   }
-  // A near-silent hum keeps the phone's audio running between cues, so the next beep is not lost.
-  var keep = null;
-  function keepAlive() {
-    if (keep) return;
-    var a = audio();
-    if (!a) return;
-    try {
-      var o = a.createOscillator(), g = a.createGain();
-      o.frequency.value = 40; g.gain.value = 0.0002;
-      o.connect(g); g.connect(a.destination); o.start();
-      keep = { o: o, g: g };
-    } catch (e) { keep = null; }
-  }
-  function stopKeep() {
-    try { if (keep) { keep.o.stop(); keep.g.disconnect(); } } catch (e) { /* ignore */ }
-    keep = null;
-  }
   function say(text) {
     try {
       if (window.speechSynthesis) {
@@ -165,7 +148,7 @@
             plan: planFor(opts.level, opts.custom), track: RL.newTrack(), last: null, ck: 0,
             segDist: [], skipped: {}, lastDist: 0 };
     run.tm = RL.tmTargets(run.level || 4, p.tread);
-    sessionType(); audio(); keepAlive(); lockScreen(); calmKeyboard();
+    sessionType(); audio(); lockScreen(); calmKeyboard();
     if (run.mode === 'outdoor') startGPS(); else gps.status = 'off';
     begin();
   }
@@ -215,7 +198,6 @@
   function haltRun() {
     if (timer) { clearInterval(timer); timer = null; }
     stopGPS();
-    stopKeep();
     unlockScreen();
     run = null;
   }
@@ -260,7 +242,7 @@
             segDist: cp.segDist || [], skipped: cp.skipped || {}, lastDist: cp.dist || 0,
             tm: cp.tm || RL.tmTargets(cp.level || 4, prefs().tread) };
     run.last = RL.stateAt(run.plan.segs, elapsed());   // no cue for a moment already in progress
-    sessionType(); audio(); keepAlive(); lockScreen(); calmKeyboard();
+    sessionType(); audio(); lockScreen(); calmKeyboard();
     if (run.mode === 'outdoor') startGPS(); else gps.status = 'off';
     begin();
   }
@@ -617,7 +599,7 @@
     // test hooks
     _setClock: function (fn) { clock = fn; },
     _tick: tick,
-    _resetAudio: function () { ac = null; keep = null; },
+    _resetAudio: function () { ac = null; },
     _live: function () { return { run: run, fin: fin }; }
   };
 })();

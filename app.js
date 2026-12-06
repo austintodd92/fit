@@ -10,7 +10,7 @@
 
   // ---------- state ----------
   function defaults() {
-    return { v: 1, cycle: 0, profile: 'home', abs: 'easy', len: 'std', prog: JSON.parse(JSON.stringify(P.SEED)),
+    return { v: 1, cycle: 0, profile: 'home', abs: 'easy', len: 'std', rest: 60, prog: JSON.parse(JSON.stringify(P.SEED)),
              sessions: [], weights: [], tomb: [], active: null,
              runs: [], runProg: { level: 1, last: null, at: 0 },
              runPrefs: { mode: 'outdoor', cue: 'beep' }, activeRun: null,
@@ -187,10 +187,20 @@
     return h + '<button class="btn block" data-act="dismiss">Done</button></section>';
   }
 
+  function restSeg() {
+    return '<div class="seg" role="group" aria-label="Rest timer">' + [[0, 'Off'], [30, '30s'], [45, '45s'], [60, '60s'], [90, '90s'], [120, '2 min']].map(function (o) {
+      return '<button class="' + (Number(S.rest) === o[0] ? 'on' : '') + '" data-act="restset" data-val="' + o[0] + '">' + o[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function setsLeft(a) {
+    return a.exercises.some(function (r) { return !r.skipped && r.sets.some(function (s) { return !s.done; }); });
+  }
+
   function renderActive() {
     var a = S.active, sess = P.SESSIONS[a.typeIdx];
     var h = '<section class="card"><div class="eyebrow">' + esc(P.PROFILES[a.profile]) + '</div><h1>' + esc(sess.name) + '</h1>' +
-            '<label class="check"><input type="checkbox" data-f="warm" ' + (a.warm ? 'checked' : '') + '> ' + esc(P.WARMUP) + '</label></section>';
+            '<label class="check"><input type="checkbox" data-f="warm" ' + (a.warm ? 'checked' : '') + '> ' + esc(P.WARMUP) + '</label>' +
+            '<p class="muted small" style="margin:10px 0 4px">Rest timer after each set</p>' + restSeg() + '</section>';
     var shownCore = false;
     a.exercises.forEach(function (rec, ei) {
       var sl = slotFor(a, rec);
@@ -227,7 +237,9 @@
            '<input type="number" inputmode="numeric" placeholder="' + rec.top + '" value="' + (s.r == null ? '' : s.r) + '" data-f="r" data-ei="' + ei + '" data-si="' + si + '" aria-label="Reps, set ' + (si + 1) + '">' +
            '<button class="tick" data-act="tick" data-ei="' + ei + '" data-si="' + si + '" aria-label="Mark set ' + (si + 1) + ' done">✓</button></div>';
     });
-    return h + '<div class="row"><button class="btn sm" data-act="addset" data-ei="' + ei + '">+ Add set</button></div></section>';
+    return h + '<div class="row">' +
+      (ex.unit === 'sec' ? '<button class="btn sm primary" data-act="holdtimer" data-ei="' + ei + '">⏱ Hold timer</button>' : '') +
+      '<button class="btn sm" data-act="addset" data-ei="' + ei + '">+ Add set</button></div></section>';
   }
 
   function renderHistory() {
@@ -444,8 +456,24 @@
           if (ex.kind !== 'bw' && !(Number(s.w) > 0)) { toast('Enter the weight first'); return; }
           if (s.r == null || s.r === '') s.r = rec.top;
           s.done = true;
+          if (window.FitTimer && Number(S.rest) > 0 && setsLeft(a)) FitTimer.start({ kind: 'rest', sec: Number(S.rest) });
         } else { s.done = false; }
         save(); render(true); return;
+      }
+      case 'restset': S.rest = Number(d.val); save(); render(true); return;
+      case 'holdtimer': {
+        ex = P.EX[rec.exId];
+        var si = rec.sets.findIndex(function (x) { return !x.done; });
+        if (si < 0) { toast('All sets are done. Add a set to time another.'); return; }
+        var ei2 = Number(d.ei), aid = a.id, top = Number(rec.top);
+        if (window.FitTimer) FitTimer.start({ kind: 'hold', label: ex.name, prep: 5, sec: top, onDone: function (secs) {
+          var cur = S.active;
+          if (!cur || cur.id !== aid) return;
+          var st2 = cur.exercises[ei2] && cur.exercises[ei2].sets[si];
+          if (!st2 || st2.done) return;
+          st2.r = secs; save(); render(true); toast('Logged ' + secs + ' seconds. Tap ✓ when you are ready.');
+        } });
+        return;
       }
       case 'addset': {
         var lastSet = rec.sets[rec.sets.length - 1];
@@ -460,9 +488,9 @@
         a.exercises[Number(d.ei)] = makeEx(rec.slot, next, a.len === 'long' && !slotFor(a, rec).block ? 1 : 0);
         save(); render(true); return;
       }
-      case 'finish': finishSession(); return;
+      case 'finish': if (window.FitTimer) FitTimer.stop(); finishSession(); return;
       case 'cancel':
-        if (confirm('Cancel this workout? Nothing will be saved.')) { S.active = null; save(); render(); }
+        if (confirm('Cancel this workout? Nothing will be saved.')) { if (window.FitTimer) FitTimer.stop(); S.active = null; save(); render(); }
         return;
       case 'addweight': {
         var date = document.getElementById('wDate').value || L.today();
