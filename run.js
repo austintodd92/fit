@@ -91,9 +91,14 @@
   function testSound() {
     sessionType();
     audio();
+    // beeps only (voice is what most often pauses music on iPhone), then release audio so music can carry on
+    var keep = prefs().cue;
+    if (keep === 'both') prefs().cue = 'beep';
     playCue({ name: 'go', type: 'run', phase: 'run' });
     setTimeout(function () { playCue({ name: 'go', type: 'walk', phase: 'walk' }); }, 1100);
-    A.toast('Playing test sound');
+    prefs().cue = keep;
+    setTimeout(function () { if (!run && ac && ac.close) { try { ac.close(); } catch (e) { /* ignore */ } ac = null; } }, 2400);
+    A.toast('Playing beeps only (' + (prefs().sound === 'loud' ? 'Loud mode' : 'Mix mode') + ')');
   }
 
   // ---------- screen and GPS ----------
